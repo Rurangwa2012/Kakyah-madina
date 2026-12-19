@@ -29,9 +29,11 @@ Never rebuild from scratch; extend what exists.
 ## Roadmap (one phase at a time, owner approval between phases)
 
 0 Assessment (done) · 1A Critical security (done, provisionally approved) · 1B Financial
-integrity (done on branch `erp/phase-1b-financial-integrity`, awaiting approval) · 2 Central auth, businesses, workspaces · 3 Central finance ledger · 4 Restaurant
-operations and kitchen production · 5 Catering · 6 Laundry · 7 Integration and staging review ·
-8 Production release. Do not start a phase without the owner's explicit approval.
+integrity (done, provisionally approved) · 2 Central administration: businesses, memberships,
+workspaces (done on branch `erp/phase-2-central-administration`, awaiting approval) · 3 Central
+finance ledger · 4 Restaurant operations and kitchen production · 5 Catering · 6 Laundry ·
+7 Integration and staging review · 8 Production release. Do not start a phase without the owner's
+explicit approval.
 
 ## Security requirements
 
@@ -57,6 +59,22 @@ operations and kitchen production · 5 Catering · 6 Laundry · 7 Integration an
 - Every financial write is atomic (one function call) and idempotent (idempotency key).
 - Production migrations need: backup, read-only schema comparison, dry run on staging,
   data-preservation test, written rollback, owner approval. See `docs/erp/MIGRATIONS.md`.
+
+## Businesses and permissions (Phase 2, details in `docs/erp/AUTHORIZATION.md`)
+
+- Access comes only from `business_memberships` (person + business or whole group + role).
+  Check permissions with `has_permission(business_id, 'code')` / `has_group_permission('code')`
+  in policies and functions. `is_staff()` / `is_owner()` mean restaurant sell / admin.
+- Every business table has `business_id` (default or parent-derived, never from the client) and
+  composite FKs to parents so records cannot cross businesses. `business_id` never changes.
+- Nothing is granted automatically. Financial access is explicit (`finance.*`). Group ownership only
+  via `scripts/db/grant-group-owner.sql` after the owner confirms the person.
+- Cashiers have restaurant access only. Restaurant Manager has no refund approval until the owner
+  sets a limit. Finance is a workspace, not a business. Legal entities and VAT numbers are never
+  assumed shared or invented.
+- New pages live under their workspace (`/restaurant/*`, `/catering`, `/laundry`, `/finance`,
+  `/admin/*`) and use `WorkspacePage` / `RoleGate`; old paths redirect in `next.config.ts`.
+- New strings for group screens go in `src/i18n/group.ts` (en, ar, ms).
 
 ## Financial rules (Phase 1B)
 

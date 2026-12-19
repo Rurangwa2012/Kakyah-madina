@@ -1,6 +1,6 @@
 # Security status
 
-Last updated: 2026-12-19 (Phase 1B, branch `erp/phase-1b-financial-integrity`).
+Last updated: 2026-12-19 (Phase 2, branch `erp/phase-2-central-administration`). Authorization model: `AUTHORIZATION.md`.
 
 ## Fixed in Phase 1A
 
@@ -34,14 +34,29 @@ Last updated: 2026-12-19 (Phase 1B, branch `erp/phase-1b-financial-integrity`).
 | Credit notes / receipts for unknown refunds | `/api/receipts` `kind=refund` only for approved refunds | integration credit-note test |
 | New internal helpers | Not granted to clients (`refund_capacity`, `apply_refund_approval`, `settle_refund_internal`, `shift_cash_breakdown`, ...) | `scripts/db/verify-phase1b.sql` |
 
+## Fixed in Phase 2
+
+| Issue | Fix | Proven by |
+| --- | --- | --- |
+| Access was all-or-nothing per role column; no separation between businesses | Business memberships + permissions checked in RLS and functions; composite FKs; immutable business columns | pgTAP 003 (75 checks: B, I, L, K, M, F, D, A, R, N, X, S, Z); integration phase2 (18) |
+| `finalize_sale` accepted any active profile | Also requires restaurant selling permission | pgTAP L12; integration 5 |
+| A person could be given more than the granter holds | `can_grant_role`: only roles whose permissions you hold; no self-changes; last administrator protected | pgTAP A1–A4, R1–R4; integration 8 |
+| Deactivation / revocation took effect only after re-login | Every check reads memberships live; app refreshes on navigation, focus and realtime | integration 9, 10; browser 9, 10 |
+| `/api/employees` created owner accounts with the service role after a role check in the app | Checks `can_provision_employee` and assigns the role **as the caller**; deletes the login if the grant fails | integration 11 + creation test |
+| Rate limiting was in memory per serverless instance | Shared table `rate_limits` via `hit_rate_limit` (service role only), fails closed | integration "rate limited" |
+| PostCSS advisory inside Next.js 15 (GHSA-qx2v-qp2m-jg93, -6g55-p6wh-862q, -fxqj-rqcc-2cmp, -r28c-9q8g-f849) | npm `overrides` forces PostCSS 8.5.28 (same major) under Next.js 15.5.31; `npm audit --omit=dev`: 0 | build + all suites |
+| No password recovery | Forgot-password (same answer whether the email exists or not) and `/reset-password` (10+ characters, signs out everywhere afterwards) | browser "password reset" |
+| Administrators without MFA | Optional group rule "require MFA for administration": sensitive permissions then need an aal2 session | pgTAP S1–S3 |
+
 ## Remaining
 
 | Issue | Planned | Notes |
 | --- | --- | --- |
 | Receipts and credit notes still rendered in the browser (validated, immutable, escaped) | Phase 4 | Server-side generation |
-| Refund approval limit for a future manager role | Phase 2 | Waiting for the owner's limit |
-| Rate limiting is in-memory per serverless instance | Phase 2 | Needs a shared store |
-| `postcss` advisory inside Next.js 15 (GHSA-qx2v-qp2m-jg93 and related) | Next.js 16 upgrade, Phase 2 | Affects processing of attacker-supplied CSS at build time; this app builds only its own CSS |
+| Refund approval limit for the Restaurant Manager role | Owner decision | Until then managers cannot approve refunds |
+| Next.js 16 major upgrade | Separate reviewed change | Not needed for the advisory any more; Next.js 15.5.x is supported |
+| Page frames render before the client redirect | Phase 7 (server-side route guard) | No data is served without permission |
+| Group-owner grant is not in the activity log | Phase 3 | Done by a manual script; run it once, deliberately |
 | Owner MFA is optional until the owner enables it | Owner action | Enrol in Settings, sign in with the code, then tick "Require MFA" |
 | Service-role key was inside the uploaded ZIP | Owner action | Rotate in Supabase, update Vercel |
 | Supabase "Allow new users to sign up" | Owner action | Turn off; 1A makes sign-ups harmless either way |

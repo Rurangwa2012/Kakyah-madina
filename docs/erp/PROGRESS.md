@@ -8,8 +8,9 @@ Update this file at the end of every work session.
 | --- | --- | --- |
 | 0 Assessment | Done 2026-12-19 | Owner approved architecture and roadmap |
 | 1A Critical security | Done on branch `erp/phase-1-security` 2026-12-19, provisionally approved | Not merged, not deployed, no production migration |
-| 1B Financial integrity | Done on branch `erp/phase-1b-financial-integrity` 2026-12-19, **awaiting owner review** | Built on 1A; not merged, not deployed, no production migration |
-| 2–8 | Not started | See `CLAUDE.md` |
+| 1B Financial integrity | Done on branch `erp/phase-1b-financial-integrity` 2026-12-19, provisionally approved | Built on 1A; not merged, not deployed, no production migration |
+| 2 Central administration | Done on branch `erp/phase-2-central-administration` 2026-12-19, **awaiting owner review** | Built on 1B; local only; not merged, not deployed, no production migration |
+| 3–8 | Not started | Phase 3 (ledger) only after the owner approves Phase 2 |
 
 ## Phase 1A — what was done
 
@@ -74,13 +75,58 @@ Update this file at the end of every work session.
 - Purchases do not change inventory unit cost and create no cost of goods; that is Phase 3/4.
 - Settlement reports are entered by hand from the Hala/bank printout (no API).
 - No owner force-close of a cashier's abandoned shift yet.
-- `postcss` advisory inside Next.js 15 (see `SECURITY.md`).
+- ~~`postcss` advisory inside Next.js 15~~ fixed in Phase 2 with an npm override (see `SECURITY.md`).
 
 ## Owner decisions still open
 
 See the Phase 0 assessment questions (legal entities and VAT, catering data, laundry prices,
 Hala report format, accountant, investors, manager refund limit, staff roles).
 
-## Next: Phase 2 (only after the owner approves 1B)
+## Phase 2 — what was done
 
-Central auth, businesses and workspaces (see `CLAUDE.md`).
+- Migration `202612210001_phase2_central_administration.sql` (one file; compatible with the 1B app,
+  proved by running the unchanged 1B browser test, 18/18, against the migrated database).
+  Model, matrix and routing: `AUTHORIZATION.md`.
+- Registry: `legal_entities` (none seeded, no invented VAT/CR numbers), `businesses`
+  (KY-RESTAURANT "Kak Yah Nasi Kandar Restaurant", KY-CATERING "Kak Yah Catering", KY-LAUNDRY
+  "Kak Yah Laundry"), `branches` (restaurant MAIN), `permissions` (21), `roles` (18),
+  `role_permissions`, `business_memberships`, `group_settings`, `rate_limits`.
+- Backfill: `business_id` on 24 restaurant tables and `branch_id` on 9 through column defaults (no row
+  rewritten: 26/26 tables hash-identical); group orders stay in the restaurant. Active owners became
+  Restaurant Owner, active cashiers Cashier; inactive profiles got nothing; nobody got group access.
+- Isolation: composite foreign keys, immutable business columns, every restaurant policy rewritten to
+  `has_permission(business_id, …)`, `finalize_sale` now also requires selling permission, storage and
+  realtime follow the same rules, finance functions per business and consolidated.
+- Administration functions: assign/revoke membership, activate/deactivate, update employee, save
+  business / branch / legal entity, create role, set role permissions, group settings; service-only
+  `bootstrap_group_owner`, `service_grant_membership`, `hit_rate_limit`.
+- App: group login (split brand panel, forgot password, reset page), `/workspace` group home with
+  real figures only, workspace switcher in every page, `/restaurant/*` routes with redirects from the
+  old paths, `/catering` and `/laundry` foundations ("pending development"), `/finance` (restaurant,
+  catering, laundry, consolidated; preliminary label; no ledger), `/admin` (businesses and branches,
+  employees and access, roles and permissions, activity, group settings, security).
+- `/api/employees` creates a login and assigns its role as the caller (no more than the caller holds);
+  rate limiting moved from memory to the database for both server routes.
+- UI fixes: compact POS cards; normal-size checkboxes; language selector inside the layout (no
+  overlap); untranslated labels translated (stock movement types, printer options, error box, dates);
+  explicit payment-method picker; reports regrouped into sections.
+- Translations for all new screens in `src/i18n/group.ts` (en, ar, ms); unit test checks keys that
+  are built from templates too.
+- Dependencies: Next.js's bundled PostCSS overridden to 8.5.28 (npm audit 0); no major upgrade.
+
+## Known limitations after Phase 2
+
+- Pages are client-rendered: a person without access may see the page frame for a moment before the
+  redirect, but receives no data (the database refuses it). Proven by the browser and API tests.
+- The restaurant functions assume one restaurant business (`restaurant_business_id()`); a second
+  restaurant needs those functions to take a business parameter (Phase 4).
+- Branch is recorded but not yet used to restrict access within a business.
+- Restaurant Manager has no owner powers until the owner confirms a refund limit.
+- People with only one workspace skip the group home (cashier speed); others land on `/workspace`.
+- Catering and Laundry have access, profiles and roles only; their operations are phases 5 and 6.
+- Vercel preview with a staging Supabase project was not available: everything was verified locally.
+- Granting group ownership is not written to the activity log (it is a manual service script).
+
+## Next: Phase 3 (only after the owner approves Phase 2)
+
+Central finance ledger (see `CLAUDE.md`).

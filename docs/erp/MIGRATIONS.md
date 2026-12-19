@@ -10,6 +10,7 @@
 | `202612190002_phase1a_lockdown.sql` | Phase 1A step 2: removes direct client writes and public function access | Not applied. Needs the Phase 1A app version live first. |
 | `202612200001_phase1b_financial_integrity.sql` | Phase 1B step 1: refunds, group payments, cash closing, payment methods, settlement reports, purchases, report; backfills new columns only | Not applied. Works with the Phase 1A app. |
 | `202612200002_phase1b_lockdown.sql` | Phase 1B step 2: closes direct group-order status updates and purchase writes; recognises revenue for group orders completed directly in between | Not applied. Needs the Phase 1B app version live first. |
+| `202612210001_phase2_central_administration.sql` | Phase 2: legal entities, businesses, branches, roles, permissions, memberships, business/branch columns with backfill, composite FKs, membership-based policies, admin and finance functions | Not applied. Works with the Phase 1B app (proved). Needs 1A and 1B applied first. |
 
 Rules: never edit an applied migration; add a new one. Additive changes only unless the owner
 approves. Every migration is tested with `npm run test:migration -- <file>` (row hashes of all
@@ -110,7 +111,44 @@ completed directly (old app) after step 1, so their revenue is not lost.
 - Database: forward fix only. The migrations add objects and fill new columns; they delete
   nothing. Restore from backup is the last resort and discards later sales (owner decides).
 
-## Phase 2 and later
+## Phase 2 production proposal (requires the owner's explicit approval)
+
+Nothing below has been run against production. Phases 1A and 1B must be live first.
+
+### What changes in existing data
+
+No existing column of any existing row changes (`npm run test:migration`: 26 of 26 tables
+hash-identical). New columns are filled by **column defaults** (no row updates, no triggers fire):
+
+- `business_id` = KY-RESTAURANT on all 24 restaurant tables; `branch_id` = restaurant MAIN on 9.
+- `audit_logs.business_id` = restaurant for existing rows, then the default is removed.
+- Memberships: each **active** profile with role `owner` → Restaurant Owner, other active profiles →
+  Cashier. Inactive profiles get none. **Nobody** gets group-wide access.
+- Group orders stay restaurant records. Order numbers (`S-`, `U-`, `CN-`, `P-`) and amounts unchanged.
+- `group_settings.require_admin_mfa` copies the restaurant's `require_owner_mfa`.
+
+### Steps
+
+| Step | Action | Check | If it fails |
+| --- | --- | --- | --- |
+| 0 | Backup and table counts (section B); schema-only dump compared read-only (section C) | Owner confirms backup | Stop |
+| 1 | Staging: apply the migration, run every suite, owner tests the Vercel preview (login, switcher, POS, refund, group payment, shift close, reconciliation, admin screens, Arabic, Malay, phone) | `scripts/db/verify-phase2.sql` all ok | Fix on the branch, repeat |
+| 2 | Production SQL Editor: `begin;` + the migration + `commit;` | 1B app: sale, receipt, refund, group payment, shift close still work; table counts unchanged; verify script all ok | Transaction rolls back on error. After commit: fix forward |
+| 3 | Do **not** add or change staff between step 2 and step 4 (the 1B Employees screen writes `profiles.role`, which no longer grants access) | — | If someone was added, give them a role in the new Employees screen after step 4 |
+| 4 | Owner approves merge of the Phase 2 branch; Vercel deploys | Owner and a cashier log in; old bookmarks (`/pos`, `/dashboard`) redirect | Vercel Instant Rollback to the 1B app (compatible with step 2) |
+| 5 | Owner confirms the group owner's email; `psql … -v email='…' -f scripts/db/grant-group-owner.sql` | Result shows exactly one Group Owner; that person sees all workspaces | Revoke the membership in Employees & access |
+| 6 | Table counts again | Counts = before + new live transactions | Investigate |
+
+### Rollback and recovery
+
+- Code: Vercel Instant Rollback to the 1B app works after step 2 (proved with the unchanged 1B
+  browser test, 18/18, against the migrated database).
+- Database: forward fix only. The migration adds tables, columns, constraints and functions and
+  rewrites policies to the membership model; it deletes no data. Do not restore the old
+  `profiles.role` policies: they cannot separate businesses.
+- Last resort: restore the backup from step 0 (discards later sales; owner decides).
+
+## Phase 3 and later
 
 To be written per phase. Phase 3 will add the ledger with a backfill and reconciliation plan
 (see the Phase 0 assessment).

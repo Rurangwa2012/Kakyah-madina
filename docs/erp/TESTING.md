@@ -19,10 +19,10 @@ Never put production keys in `.env.local` on a development machine used for test
 | Command | What it checks | Needs |
 | --- | --- | --- |
 | `npm run lint` / `npx tsc --noEmit` / `npm run build` | Static checks and production build | — |
-| `npm test` | Unit: VAT, halalas, receipt escaping and guards, Riyadh dates, translation completeness | — |
-| `npm run test:db` | pgTAP `supabase/tests/database/*.test.sql`: Phase 1A 45 checks + Phase 1B 78 checks | local Supabase |
-| `npm run test:integration` | Real Auth/PostgREST/Storage + `/api/receipts` (18 Phase 1A + 12 Phase 1B tests, incl. concurrent requests) | local Supabase, app on `KAKYAH_TEST_APP_URL` for receipts |
-| `npm run test:e2e` | Chrome, 18 steps: 1A flow plus refund request -> owner approval -> credit note, group deposit + Mada balance, shift breakdown + owner review, Hala report, reports estimate label, Malay and Arabic | local Supabase, built app running, Chrome |
+| `npm test` | Unit: VAT, halalas, receipt escaping and guards, Riyadh dates, translation completeness (also keys built from templates) | — |
+| `npm run test:db` | pgTAP `supabase/tests/database/*.test.sql`: Phase 1A 45 + Phase 1B 78 + Phase 2 75 checks | local Supabase |
+| `npm run test:integration` | Real Auth/PostgREST/Storage + `/api/receipts` + `/api/employees` (18 Phase 1A + 12 Phase 1B + 18 Phase 2 tests) | local Supabase, app on `KAKYAH_TEST_APP_URL` for receipts |
+| `npm run test:e2e` | Chrome: `restaurant-smoke.mjs` (18 restaurant steps) then `group-smoke.mjs` (17 Phase 2 steps: login screens on 3 sizes and languages, switching, isolation by URL, admin screens, revoke, deactivate, password reset by email, phone/tablet) | local Supabase (mail catcher on), built app running, Chrome |
 | `npm run test:migration -- supabase/migrations/<file>.sql` | Loads synthetic data on the previous schema, hashes every row of every table, applies the migration, compares | local Supabase |
 
 Environment for integration / e2e:
@@ -85,3 +85,56 @@ cash closing formula with discrepancy and review (C1–C6), settlement reports a
 
 Not tested automatically: physical printers, a real Hala terminal or bank file, MFA code entry in a
 browser, concurrency beyond 5 simultaneous requests.
+
+### 2026-12-19 — Phase 2 (branch `erp/phase-2-central-administration`)
+
+All results below are from the final commit on a freshly reset local database.
+
+| Suite | Before Phase 2 (same branch, at edb3dff) | After Phase 2 |
+| --- | --- | --- |
+| pgTAP | 123 of 123 | 198 of 198 (45 + 78 + 75) |
+| Integration | 30 of 30 | 48 of 48 (18 + 12 + 18) |
+| Browser, restaurant | 18 of 18 | 18 of 18 |
+| Browser, group | — | 17 of 17 |
+| 1B app against the Phase 2 database (compatibility for the release order) | — | 18 of 18 |
+| Data preservation | — | 26 of 26 tables identical |
+| `scripts/db/verify-phase2.sql` on freshly migrated synthetic data | — | 13 of 13 ok |
+| Unit | 19 of 19 | 20 of 20 |
+| Lint / types / build / `npm audit --omit=dev` | pass / pass / pass / 2 advisories | pass / pass / pass / 0 |
+
+Changed earlier tests (setup only, assertions unchanged): pgTAP 001/002 and the integration and
+browser helpers give their synthetic users a restaurant membership, because access now comes from
+memberships. The restaurant browser test expects the owner on the group home first (an owner has
+several workspaces) and the denied cashier on `/workspace?denied=1`.
+
+The 24 required scenarios and where each is proven (A = database/API assertion, B = browser step):
+
+| # | Scenario | Proof |
+| --- | --- | --- |
+| 1 | Owner login | A integration 1; B group 1, restaurant "owner can log in" |
+| 2 | Cashier login | A integration 2; B group 2 |
+| 3 | Workspace switching | A integration 3, pgTAP M1–M4; B group 3 |
+| 4 | Restaurant-only user cannot reach laundry | A integration 4, pgTAP I-series |
+| 5 | Laundry-only user cannot reach restaurant | A integration 5, pgTAP L1–L14; B group 5 |
+| 6 | Catering-only user isolated | A integration 6, pgTAP K1–K4; B group 6 |
+| 7 | Unauthorized user cannot reach finance | A integration 7, pgTAP F1–F8; B group 7 |
+| 8 | Cashier cannot assign own permissions | A integration 8, pgTAP I-series, R2 |
+| 9 | Disabled employee blocked | A integration 9, pgTAP D1–D3; B group 9 |
+| 10 | Revoked membership blocks next request | A integration 10, pgTAP R1; B group 10 |
+| 11 | API rejection | A integration 11 (401/403 for strangers, cashiers, other businesses, group roles) |
+| 12 | Database rejection | A pgTAP 003 (every denial asserts the reason) |
+| 13 | Receipt rejection | A integration 13, pgTAP L-series (storage) |
+| 14 | Cross-business relations prevented | A integration 14, pgTAP X1–X3 |
+| 15 | Order numbers preserved | A data-preservation test, pgTAP B-series |
+| 16 | Historical amounts unchanged | A data-preservation test (row hashes) |
+| 17 | POS works | B restaurant sale/receipt/reprint, group 17; A integration 1A sale |
+| 18 | Refunds work | B restaurant refund request/approval/credit note; A pgTAP 002, integration 1B |
+| 19 | Group payments work | B restaurant group deposit + Mada; A integration 1B |
+| 20 | Cash closing works | B restaurant close + owner review; A integration |
+| 21 | Reconciliation works | B restaurant Hala report |
+| 22 | New business needs no new login infrastructure | A integration 22, pgTAP N1–N4 |
+| 23 | Arabic and Malay | A unit translation tests; B group 23, login screens, restaurant Arabic/Malay |
+| 24 | Desktop, tablet and phone | B group login screens, 17 (tablet), 24 (phone), 23 (phone) |
+
+Not tested automatically: MFA code entry in a browser, a Vercel preview with a staging Supabase
+project (not available), more than one restaurant business.

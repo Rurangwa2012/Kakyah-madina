@@ -1,5 +1,4 @@
-import { GROUP_COUNTER_ID } from "@/lib/collections";
-import { bumpDailySummary, nextOrderNumber, writeAuditLog } from "@/lib/firestore";
+import { writeAuditLog } from "@/lib/firestore";
 import { listenQuery, type Unsubscribe } from "@/lib/listen";
 import { getSupabase, throwIfError } from "@/lib/supabase";
 import { toDateKey } from "@/utils/date";
@@ -175,75 +174,35 @@ export function listenGroupOrders(cb: (orders: GroupOrder[]) => void): Unsubscri
   );
 }
 
+/**
+ * Creates a group order through the protected database function
+ * create_group_order: prices come from the menu, the order number comes from
+ * the server counter, and the summary and audit entry are written in the same
+ * transaction. Totals sent from the browser are not trusted.
+ */
 export async function createGroupOrder(input: {
   group_name: string;
   contact_number: string;
   location: string;
-  food_description: string;
   lines: OrderLine[];
-  quantity: number;
   fulfillment: GroupOrder["fulfillment"];
   pickup_time: number;
   payment_status: GroupPaymentStatus;
-  total_halalas: number;
-  actor: AppUser;
-  groupPrefix?: string;
+  idempotency_key: string;
 }): Promise<GroupOrder> {
-  const order_number = await nextOrderNumber(GROUP_COUNTER_ID, input.groupPrefix ?? "U");
-  const now = Date.now();
-  const payload = {
-    order_number,
-    type: "group" as const,
-    group_name: input.group_name,
-    contact_number: input.contact_number,
-    location: input.location,
-    food_description: input.food_description,
-    lines: input.lines,
-    quantity: Math.round(input.quantity),
-    fulfillment: input.fulfillment,
-    pickup_time: input.pickup_time,
-    payment_status: input.payment_status,
-    status: "pending" as const,
-    total_halalas: Math.round(input.total_halalas),
-    cashier_id: input.actor.id,
-    cashier_name: input.actor.name,
-    created_at: now,
-    updated_at: now,
-    date_key: toDateKey(new Date(input.pickup_time)),
-  };
-  let { data, error } = await getSupabase().from("group_orders").insert(payload).select("id").single();
-  if (error && /lines/i.test(error.message)) {
-    const withoutLines = { ...payload };
-    delete (withoutLines as { lines?: OrderLine[] }).lines;
-    const retry = await getSupabase().from("group_orders").insert(withoutLines).select("id").single();
-    data = retry.data;
-    error = retry.error;
-  }
+  const { data, error } = await getSupabase().rpc("create_group_order", {
+    p_group_name: input.group_name,
+    p_contact_number: input.contact_number,
+    p_location: input.location,
+    p_fulfillment: input.fulfillment,
+    p_pickup_time: Math.round(input.pickup_time),
+    p_items: input.lines.map((line) => ({ menu_id: line.menu_id, quantity: Math.round(line.quantity) })),
+    p_payment_status: input.payment_status,
+    p_idempotency_key: input.idempotency_key,
+  });
   throwIfError(error);
   if (!data) throw new Error("Could not save group order");
-  if (input.payment_status === "paid" && input.total_halalas > 0) {
-    await bumpDailySummary({
-      dateKey: payload.date_key,
-      totalSales: payload.total_halalas,
-      groupSales: payload.total_halalas,
-      orderCount: 1,
-      groupOrderCount: 1,
-    });
-  } else {
-    await bumpDailySummary({
-      dateKey: payload.date_key,
-      orderCount: 1,
-      groupOrderCount: 1,
-    });
-  }
-  await writeAuditLog({
-    action: "GROUP_ORDER_CREATED",
-    message: `${input.actor.name} created ${order_number}`,
-    actor_id: input.actor.id,
-    actor_name: input.actor.name,
-    actor_role: input.actor.role,
-  });
-  return { id: String(data.id), ...payload };
+  return mapGroup(data as Record<string, unknown>);
 }
 
 export async function updateGroupOrderStatus(

@@ -1,4 +1,3 @@
-import { bumpDailySummary, writeAuditLog } from "@/lib/firestore";
 import { listenQuery, type Unsubscribe } from "@/lib/listen";
 import { getSupabase, throwIfError } from "@/lib/supabase";
 import { toDateKey } from "@/utils/date";
@@ -18,27 +17,26 @@ export function listenExpenses(cb: (rows: Expense[]) => void): Unsubscribe {
   );
 }
 
+/**
+ * Records an expense, its daily-summary effect and its audit entry in one
+ * database transaction (record_expense). The idempotency key makes a retried
+ * submit safe: the same key never creates a second expense.
+ */
 export async function createExpense(
   input: Omit<Expense, "id" | "created_at">,
   actor: AppUser,
+  idempotencyKey: string = crypto.randomUUID(),
 ): Promise<void> {
-  const { error } = await getSupabase().from("expenses").insert({
-    ...input,
-    amount_halalas: Math.round(input.amount_halalas),
-    created_at: Date.now(),
+  const { error } = await getSupabase().rpc("record_expense", {
+    p_category: input.category,
+    p_description: input.description,
+    p_amount_halalas: Math.round(input.amount_halalas),
+    p_payment_method: input.payment_method,
+    p_date_key: input.date_key,
+    p_idempotency_key: idempotencyKey,
   });
   throwIfError(error);
-  await bumpDailySummary({
-    dateKey: input.date_key,
-    expenses: Math.round(input.amount_halalas),
-  });
-  await writeAuditLog({
-    action: "EXPENSE_CREATED",
-    message: `${actor.name} recorded expense ${input.description}`,
-    actor_id: actor.id,
-    actor_name: actor.name,
-    actor_role: actor.role,
-  });
+  void actor;
 }
 
 export function listenAuditLogs(cb: (rows: AuditLog[]) => void): Unsubscribe {

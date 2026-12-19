@@ -45,8 +45,12 @@ Create an owner and a cashier in **Supabase Auth**, then matching rows in `profi
 
 ## Database
 
-1. If this is a new project, run `supabase/schema.sql` in the SQL Editor.
-2. Then run `supabase/migrations/202609240001_production_pos.sql` (same file as `supabase/upgrade.sql`).
+Versioned migrations live in `supabase/migrations/` and are listed, with their production
+status, in `docs/erp/MIGRATIONS.md`. Local development uses `npx supabase start` and
+`npx supabase db reset` with synthetic data only. Production migrations need the owner's
+explicit approval and follow `docs/erp/MIGRATIONS.md`.
+
+Project instructions for Claude: `CLAUDE.md`. Progress, security and testing notes: `docs/erp/`.
 
 That upgrade adds shifts, payments, refunds, suppliers, VAT/ZATCA-ready columns, tighter RLS, and RPCs:
 

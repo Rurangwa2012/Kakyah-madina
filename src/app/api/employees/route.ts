@@ -52,9 +52,9 @@ export async function POST(req: NextRequest) {
   const email = String(body.email ?? "").trim().toLowerCase();
   const password = String(body.password ?? "");
   const role = normalizeRole(body.role);
-  if (!name || !email || password.length < 6) {
+  if (!name || !email || password.length < 10 || name.length > 120 || email.length > 254) {
     return NextResponse.json(
-      { error: "Name, email, and a password of at least 6 characters are required." },
+      { error: "Name, email, and a password of at least 10 characters are required." },
       { status: 400 },
     );
   }

@@ -8,16 +8,17 @@ import { useI18n } from "@/i18n/I18nProvider";
 import { authErrorKey } from "@/lib/userProfile";
 
 export default function LoginPage() {
-  const { login, configured, loading, profile, firebaseUser } = useAuth();
+  const { login, configured, loading, profile, firebaseUser, needsMfa, verifyMfa, logout } = useAuth();
   const { t } = useI18n();
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [code, setCode] = useState("");
 
   useEffect(() => {
-    if (loading) return;
+    if (loading || needsMfa) return;
     if (firebaseUser && profile?.active) {
       router.replace(profile.role === "owner" ? "/dashboard" : "/pos");
       return;
@@ -25,7 +26,53 @@ export default function LoginPage() {
     if (firebaseUser && !profile?.active) {
       router.replace("/unauthorized");
     }
-  }, [loading, firebaseUser, profile, router]);
+  }, [loading, firebaseUser, profile, router, needsMfa]);
+
+  async function onVerify(event: FormEvent) {
+    event.preventDefault();
+    setError("");
+    setBusy(true);
+    try {
+      await verifyMfa(code);
+      setCode("");
+    } catch {
+      setError(t("mfa.badCode"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!loading && firebaseUser && needsMfa) {
+    return (
+      <div className="flex min-h-screen items-center justify-center p-4">
+        <form
+          onSubmit={onVerify}
+          className="w-full max-w-md rounded-3xl border border-[var(--line)] bg-[var(--panel)] p-8 shadow-lg"
+        >
+          <h1 className="font-display text-center text-3xl">{t("mfa.title")}</h1>
+          <p className="mb-6 mt-2 text-center text-[var(--muted)]">{t("mfa.codeHint")}</p>
+          <label htmlFor="mfa-code">{t("mfa.code")}</label>
+          <input
+            id="mfa-code"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            pattern="[0-9]{6}"
+            maxLength={6}
+            value={code}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+            required
+          />
+          {error ? <p className="mt-3 text-sm text-red-700">{error}</p> : null}
+          <Button type="submit" disabled={busy || code.length !== 6} className="mt-6 w-full">
+            {t("mfa.verify")}
+          </Button>
+          <Button type="button" variant="ghost" className="mt-2 w-full" onClick={() => void logout()}>
+            {t("logout")}
+          </Button>
+        </form>
+      </div>
+    );
+  }
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();

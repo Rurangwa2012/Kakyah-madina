@@ -77,7 +77,7 @@ function Employees() {
           <input
             required
             type="password"
-            minLength={6}
+            minLength={10}
             placeholder={t("password")}
             value={form.password}
             onChange={(e) => setForm({ ...form, password: e.target.value })}

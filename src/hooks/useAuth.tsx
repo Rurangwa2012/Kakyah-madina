@@ -18,6 +18,9 @@ interface AuthState {
   configured: boolean;
   online: boolean;
   profileError: string;
+  /** Signed in with a password, but an enrolled authenticator code is still required. */
+  needsMfa: boolean;
+  verifyMfa: (code: string) => Promise<void>;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
@@ -31,6 +34,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [online, setOnline] = useState(true);
   const [profileError, setProfileError] = useState("");
+  const [needsMfa, setNeedsMfa] = useState(false);
   const [mounted, setMounted] = useState(false);
   const configured = mounted ? isSupabaseConfigured() : true;
 
@@ -47,6 +51,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   async function loadProfile(uid: string) {
+    try {
+      const { data: aal } = await getSupabase().auth.mfa.getAuthenticatorAssuranceLevel();
+      setNeedsMfa(Boolean(aal && aal.nextLevel === "aal2" && aal.currentLevel !== "aal2"));
+    } catch {
+      setNeedsMfa(false);
+    }
     const { data, error } = await getSupabase().from("profiles").select("*").eq("id", uid).maybeSingle();
     if (error) {
       setProfileError(error.message);
@@ -73,6 +83,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!user) {
         setFirebaseUser(null);
         setProfile(null);
+        setNeedsMfa(false);
         setLoading(false);
         return;
       }
@@ -101,6 +112,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       configured,
       online,
       profileError,
+      needsMfa,
+      verifyMfa: async (code: string) => {
+        const supabase = getSupabase();
+        const { data: factors, error: listError } = await supabase.auth.mfa.listFactors();
+        if (listError) throw listError;
+        const factor = factors?.totp?.[0];
+        if (!factor) throw new Error("No authenticator app is set up for this account.");
+        const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId: factor.id, code: code.trim() });
+        if (error) throw error;
+        const { data } = await supabase.auth.getUser();
+        if (data.user) await loadProfile(data.user.id);
+      },
       refreshProfile: async () => {
         const { data } = await getSupabase().auth.getUser();
         if (data.user) await loadProfile(data.user.id);
@@ -114,7 +137,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             message: `${email} signed in`,
             actor_id: data.user.id,
             actor_name: email,
-            actor_role: "cashier",
+            actor_role: "cashier", // replaced by the database with the real role
           });
         } catch {
           // profile may not exist yet
@@ -137,7 +160,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await getSupabase().auth.signOut();
       },
     }),
-    [firebaseUser, profile, loading, configured, online, profileError],
+    [firebaseUser, profile, loading, configured, online, profileError, needsMfa],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

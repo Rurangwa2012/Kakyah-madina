@@ -34,6 +34,7 @@ function GroupOrders() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
+  const idempotency = useRef(crypto.randomUUID());
   const [form, setForm] = useState({
     group_name: "",
     contact_number: "",
@@ -47,7 +48,6 @@ function GroupOrders() {
 
   const total = useMemo(() => orderSubtotal(lines), [lines]);
   const quantity = useMemo(() => lines.reduce((sum, line) => sum + line.quantity, 0), [lines]);
-  const foodDescription = useMemo(() => linesSummary(lines), [lines]);
 
   const shown = useMemo(() => {
     const start = new Date();
@@ -114,16 +114,13 @@ function GroupOrders() {
         group_name: form.group_name,
         contact_number: form.contact_number,
         location: form.location,
-        food_description: foodDescription,
         lines,
-        quantity,
         fulfillment: form.fulfillment,
         pickup_time,
         payment_status: form.payment_status,
-        total_halalas: total,
-        actor: profile,
-        groupPrefix: settings.group_order_prefix,
+        idempotency_key: idempotency.current,
       });
+      idempotency.current = crypto.randomUUID();
       if (complete) {
         await updateGroupOrderStatus(order, "completed", profile);
       }

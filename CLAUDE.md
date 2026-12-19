@@ -1,0 +1,91 @@
+# Kak Yah Group ERP — instructions for Claude
+
+Read this file, then `docs/erp/PROGRESS.md`, before doing any work in this repository.
+
+## Objective
+
+Turn the existing Kak Yah Madina restaurant system into **Kak Yah Group ERP**: one platform,
+one login, separate permissions per business, and integrated finance for:
+
+1. Kak Yah Restaurant (exists today: POS, group/Umrah orders, menu, stock, shifts, VAT receipts)
+2. Kak Yah Catering (Phase 5)
+3. Kak Yah Laundry (Phase 6)
+4. Kak Yah Central Finance (Phase 3: ledger, receivables/payables, reconciliation, reports)
+
+The restaurant is live at https://kakyah-madina.vercel.app/ and must keep working throughout.
+Never rebuild from scratch; extend what exists.
+
+## Existing architecture
+
+- Next.js 15 App Router, React 19, TypeScript, Tailwind 4. Pages are client components.
+- Supabase Auth, PostgreSQL (RLS), Storage (`menu` public, `receipts` private), Realtime.
+- Money-changing logic lives in SECURITY DEFINER database functions (`finalize_sale`,
+  `open_shift`, `close_shift`, `record_stock_change`, `create_group_order`, `record_expense`, ...).
+- Two server routes use the service role: `src/app/api/employees`, `src/app/api/receipts`.
+- Languages: English, Arabic (RTL), Malay in `src/i18n/messages.ts`. All three must stay complete.
+- Some files keep Firebase-era names (`src/lib/firestore.ts`, `firebaseUser`). The backend is
+  Supabase. Never add Firebase back.
+
+## Roadmap (one phase at a time, owner approval between phases)
+
+0 Assessment (done) · 1A Critical security (done on branch, awaiting approval) · 1B Financial
+integrity · 2 Central auth, businesses, workspaces · 3 Central finance ledger · 4 Restaurant
+operations and kitchen production · 5 Catering · 6 Laundry · 7 Integration and staging review ·
+8 Production release. Do not start a phase without the owner's explicit approval.
+
+## Security requirements
+
+- Enforce permissions in the database (RLS + function checks), not only in the UI.
+- Functions: deny by default. Every new function in `public` needs an explicit
+  `grant execute ... to authenticated` only if clients must call it, and must check
+  `is_staff()` / `is_owner()` (later: per-business permissions) itself.
+- Never grant anything to `anon`. Never let clients write `daily_summaries`, `counters`,
+  `receipts`, `payments`, `refunds`, `orders` directly.
+- Audit identity comes from the session (trigger `stamp_audit_identity`); never trust client fields.
+- Never expose the service role key to the browser; never use `NEXT_PUBLIC_` for secrets.
+- Never commit `.env.local`. Never ask for or use production credentials. No hard-coded project URLs.
+- Never disable RLS to fix an error. Never "roll back" to an insecure policy.
+
+## Database requirements
+
+- Versioned migrations in `supabase/migrations/` (`YYYYMMDDNNNN_name.sql`). Never edit an applied
+  migration; add a new one. `202609200000_baseline_schema.sql` is the pre-migration baseline and is
+  already applied in production — never run it there.
+- Additive changes only unless the owner approves otherwise. Preserve ids, order numbers
+  (`S-0001`, `U-0001`), sales, payments, inventory, receipts, settings.
+- Money is integer halalas (20 SAR = 2000). Business dates use Asia/Riyadh.
+- Every financial write is atomic (one function call) and idempotent (idempotency key).
+- Production migrations need: backup, read-only schema comparison, dry run on staging,
+  data-preservation test, written rollback, owner approval. See `docs/erp/MIGRATIONS.md`.
+
+## Testing requirements
+
+Run before every commit that changes behaviour (details in `docs/erp/TESTING.md`):
+
+```
+npm run lint && npx tsc --noEmit && npm run build
+npm test                    # unit
+npm run test:db             # pgTAP security + regression (local Supabase)
+npm run test:integration    # through real Supabase APIs + /api/receipts (local only)
+npm run test:e2e            # browser smoke test (local only)
+npm run test:migration -- supabase/migrations/<new>.sql
+```
+
+Never report a test as passing unless it was executed. Record failures in `docs/erp/PROGRESS.md`.
+
+## Deployment restrictions
+
+- Work on branches (`erp/<phase>`); never push to or merge into `main` without owner approval.
+- Never modify the production database, run production migrations, or deploy to production
+  without the owner's separate explicit approval.
+- Use a local or staging Supabase with synthetic data only.
+- Never delete external projects, services or business records.
+
+## Coding standards
+
+- TypeScript strict, ESLint clean, no unused code. Small functions, clear names.
+- Business rules in database functions; UI calls them through `src/services/*`.
+- Escape all text placed in HTML (`escapeHtml` in `src/utils/receiptGuard.ts`).
+- Every user-visible string in all three languages.
+- Do not invent prices, investor terms, VAT numbers or other business facts — ask the owner.
+- Keep `docs/erp/*.md` current after each stage.

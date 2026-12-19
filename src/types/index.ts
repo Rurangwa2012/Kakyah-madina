@@ -260,6 +260,7 @@ export interface RestaurantSettings {
   address_ar: string;
   address_en: string;
   require_open_shift: boolean;
+  require_owner_mfa: boolean;
   lock_minutes: number;
   cashier_max_discount_halalas: number;
   default_terminal_id: string;

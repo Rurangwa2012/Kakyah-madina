@@ -1,11 +1,26 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
+import { rateLimit } from "@/lib/rateLimit";
 import { receiptFileName } from "@/utils/receipt";
+import { isSafeReceiptHtml, isValidOrderNumber } from "@/utils/receiptGuard";
 
+/**
+ * Stores the first issued copy of a receipt.
+ *
+ * Security rules (Phase 1A):
+ * - caller must be an active staff member;
+ * - the order number must belong to an existing order of the stated kind;
+ * - an issued receipt is never overwritten (reprints return the stored copy);
+ * - receipt HTML may not contain scripts, event handlers or embedded frames.
+ * Phase 1B moves receipt generation itself to the server.
+ */
 export async function POST(req: NextRequest) {
   const token = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
   if (!token) {
     return NextResponse.json({ error: "Not signed in." }, { status: 401 });
+  }
+  if (!rateLimit(`receipts:${token.slice(-24)}`, 60, 60_000)) {
+    return NextResponse.json({ error: "Too many requests. Wait a moment." }, { status: 429 });
   }
 
   let admin;
@@ -25,46 +40,76 @@ export async function POST(req: NextRequest) {
 
   const { data: actor } = await admin
     .from("profiles")
-    .select("active")
+    .select("id, active")
     .eq("id", authData.user.id)
     .maybeSingle();
   if (!actor?.active) {
     return NextResponse.json({ error: "Staff profile required." }, { status: 403 });
   }
 
-  const body = (await req.json()) as { orderNumber?: string; html?: string; kind?: string };
+  let body: { orderNumber?: unknown; html?: unknown; kind?: unknown };
+  try {
+    body = (await req.json()) as typeof body;
+  } catch {
+    return NextResponse.json({ error: "Invalid receipt." }, { status: 400 });
+  }
   const orderNumber = String(body.orderNumber ?? "").trim();
   const html = String(body.html ?? "");
   const kind = body.kind === "group" ? "group" : "student";
-  if (!orderNumber || html.length < 20 || html.length > 400_000) {
+  if (!isValidOrderNumber(orderNumber) || html.length < 20 || html.length > 400_000) {
     return NextResponse.json({ error: "Invalid receipt." }, { status: 400 });
+  }
+  if (!isSafeReceiptHtml(html)) {
+    return NextResponse.json({ error: "Receipt content is not allowed." }, { status: 400 });
+  }
+
+  const table = kind === "group" ? "group_orders" : "orders";
+  const { data: order, error: orderError } = await admin
+    .from(table)
+    .select("id")
+    .eq("order_number", orderNumber)
+    .limit(1)
+    .maybeSingle();
+  if (orderError) {
+    return NextResponse.json({ error: "Could not check the order." }, { status: 500 });
+  }
+  if (!order) {
+    return NextResponse.json({ error: "Order not found." }, { status: 404 });
   }
 
   const path = receiptFileName(orderNumber);
+
+  const { data: existing } = await admin
+    .from("receipts")
+    .select("storage_path")
+    .eq("order_number", orderNumber)
+    .maybeSingle();
+  if (existing) {
+    return NextResponse.json({ path: existing.storage_path || path, stored: false, existing: true });
+  }
+
   const bytes = Buffer.from(html, "utf8");
   const { error: storageError } = await admin.storage.from("receipts").upload(path, bytes, {
-    upsert: true,
+    upsert: false,
     contentType: "text/html;charset=utf-8",
   });
-  if (storageError) {
-    return NextResponse.json({ error: storageError.message }, { status: 500 });
+  // A file without a table row (earlier partial save) is kept as it is, never replaced.
+  if (storageError && !/exists|duplicate/i.test(storageError.message)) {
+    return NextResponse.json({ error: "Could not store the receipt." }, { status: 500 });
   }
 
   const now = Date.now();
-  const { error: rowError } = await admin.from("receipts").upsert(
-    {
-      order_number: orderNumber,
-      kind,
-      html,
-      storage_path: path,
-      updated_at: now,
-      created_at: now,
-    },
-    { onConflict: "order_number" },
-  );
-  if (rowError && rowError.code !== "PGRST205" && !/could not find the table/i.test(rowError.message)) {
-    return NextResponse.json({ error: rowError.message }, { status: 500 });
+  const { error: rowError } = await admin.from("receipts").insert({
+    order_number: orderNumber,
+    kind,
+    html,
+    storage_path: path,
+    updated_at: now,
+    created_at: now,
+  });
+  if (rowError && rowError.code !== "23505") {
+    return NextResponse.json({ error: "Could not store the receipt." }, { status: 500 });
   }
 
-  return NextResponse.json({ path, stored: true, table: !rowError });
+  return NextResponse.json({ path, stored: !rowError, existing: Boolean(rowError) });
 }

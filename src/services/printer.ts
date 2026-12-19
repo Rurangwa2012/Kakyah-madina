@@ -2,6 +2,7 @@ import type { OrderLine, StudentOrder, RestaurantSettings } from "@/types";
 import { formatSar } from "@/utils/money";
 import { formatDate, formatTime } from "@/utils/date";
 import { invoiceQrPayload } from "@/lib/invoiceQr";
+import { escapeHtml as e } from "@/utils/receiptGuard";
 
 export interface PrinterAdapter {
   name: string;
@@ -56,7 +57,7 @@ export function studentReceiptHtml(
   const lines = order.lines
     .map(
       (line) =>
-        `<tr><td>${line.name} x${line.quantity}</td><td class="right">${formatSar(line.unit_price_halalas)}</td><td class="right">${formatSar(line.total_halalas)}</td></tr>`,
+        `<tr><td>${e(line.name)} x${e(line.quantity)}</td><td class="right">${formatSar(line.unit_price_halalas)}</td><td class="right">${formatSar(line.total_halalas)}</td></tr>`,
     )
     .join("");
   const vat = order.vat_amount_halalas ?? 0;
@@ -76,7 +77,7 @@ export function studentReceiptHtml(
   return `<!doctype html>
 <html>
 <head>
-  <title>${order.order_number}</title>
+  <title>${e(order.order_number)}</title>
   <meta charset="utf-8" />
   <style>
     @page { size: 80mm auto; margin: 4mm; }
@@ -92,14 +93,14 @@ export function studentReceiptHtml(
   </style>
 </head>
 <body>
-  <h1>${sellerAr}</h1>
-  <h1>${sellerEn.toUpperCase()}</h1>
+  <h1>${e(sellerAr)}</h1>
+  <h1>${e(sellerEn.toUpperCase())}</h1>
   <h2>فاتورة ضريبية مبسطة</h2>
   <h2>SIMPLIFIED TAX INVOICE</h2>
-  <p>Invoice ${order.order_number}</p>
-  <p class="small">${settings.address_ar || ""}</p>
-  <p class="small">${settings.address_en || ""}</p>
-  ${vatNo ? `<p>VAT / الرقم الضريبي: ${vatNo}</p>` : `<p class="small">VAT number not set in Settings</p>`}
+  <p>Invoice ${e(order.order_number)}</p>
+  <p class="small">${e(settings.address_ar || "")}</p>
+  <p class="small">${e(settings.address_en || "")}</p>
+  ${vatNo ? `<p>VAT / الرقم الضريبي: ${e(vatNo)}</p>` : `<p class="small">VAT number not set in Settings</p>`}
   <div class="line"></div>
   <table>
     <tr><td>Item</td><td class="right">Price</td><td class="right">Total</td></tr>
@@ -113,13 +114,13 @@ export function studentReceiptHtml(
     <tr class="total"><td>TOTAL including VAT</td><td class="right" colspan="2">${formatSar(total)}</td></tr>
   </table>
   <div class="line"></div>
-  <p>Payment: ${order.payment_method}</p>
-  <p>Cashier: ${order.cashier_name}</p>
+  <p>Payment: ${e(order.payment_method)}</p>
+  <p>Cashier: ${e(order.cashier_name)}</p>
   <p>Date: ${formatDate(order.created_at)} ${formatTime(order.created_at)}</p>
-  ${qr ? `<p class="small">Tax QR payload (not Fatoora-certified yet)</p><p class="small">${qr.replace(/</g, "")}</p>` : ""}
+  ${qr ? `<p class="small">Tax QR payload (not Fatoora-certified yet)</p><p class="small">${e(qr)}</p>` : ""}
   <div class="line"></div>
   <p>شكراً لكم</p>
-  <p>${settings.receipt_footer || "Thank You"}</p>
+  <p>${e(settings.receipt_footer || "Thank You")}</p>
 </body>
 </html>`;
 }
@@ -142,14 +143,14 @@ export function groupReceiptHtml(input: {
       ? input.lines
           .map(
             (line) =>
-              `<tr><td>${line.name} x${line.quantity}</td><td class="right">${formatSar(line.total_halalas)}</td></tr>`,
+              `<tr><td>${e(line.name)} x${e(line.quantity)}</td><td class="right">${formatSar(line.total_halalas)}</td></tr>`,
           )
           .join("")
-      : `<tr><td>${input.food_description}</td><td class="right">x${input.quantity}</td></tr>`;
+      : `<tr><td>${e(input.food_description)}</td><td class="right">x${e(input.quantity)}</td></tr>`;
   return `<!doctype html>
 <html>
 <head>
-  <title>${input.order_number}</title>
+  <title>${e(input.order_number)}</title>
   <style>
     @page { size: 80mm auto; margin: 4mm; }
     body { font-family: ui-monospace, Consolas, monospace; width: 72mm; color: #111; }
@@ -162,12 +163,12 @@ export function groupReceiptHtml(input: {
   </style>
 </head>
 <body>
-  <h1>${input.settings.restaurant_name.toUpperCase()}</h1>
+  <h1>${e(input.settings.restaurant_name.toUpperCase())}</h1>
   <p>Malaysian Food</p>
-  <p>Order: ${input.order_number}</p>
-  <p>${input.group_name}</p>
-  <p>Contact: ${input.contact_number}</p>
-  <p>Location: ${input.location}</p>
+  <p>Order: ${e(input.order_number)}</p>
+  <p>${e(input.group_name)}</p>
+  <p>Contact: ${e(input.contact_number)}</p>
+  <p>Location: ${e(input.location)}</p>
   <div class="line"></div>
   <table>${itemRows}</table>
   <div class="line"></div>
@@ -176,7 +177,7 @@ export function groupReceiptHtml(input: {
   </table>
   <p>Time: ${formatTime(input.pickup_time)}</p>
   <p>Payment: ${input.payment_status === "paid" ? "Paid" : "Not Paid"}</p>
-  <p>${input.settings.receipt_footer}</p>
+  <p>${e(input.settings.receipt_footer)}</p>
 </body>
 </html>`;
 }

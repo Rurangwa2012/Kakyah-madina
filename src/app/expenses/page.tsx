@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { ProtectedPage } from "@/components/ProtectedPage";
 import { Button, Card, PageHeader } from "@/components/ui";
 import { useAuth } from "@/hooks/useAuth";
@@ -30,6 +30,8 @@ function ExpensesView() {
     date_key: toDateKey(),
   });
 
+  const idempotency = useRef(crypto.randomUUID());
+
   useEffect(() => listenExpenses(setRows), []);
 
   async function onSubmit(event: FormEvent) {
@@ -46,7 +48,9 @@ function ExpensesView() {
         created_by_name: profile.name,
       },
       profile,
+      idempotency.current,
     );
+    idempotency.current = crypto.randomUUID();
     setForm({ ...form, description: "", amount: 0 });
   }
 

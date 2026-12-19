@@ -55,7 +55,7 @@ export async function POST(req: NextRequest) {
   }
   const orderNumber = String(body.orderNumber ?? "").trim();
   const html = String(body.html ?? "");
-  const kind = body.kind === "group" ? "group" : "student";
+  const kind = body.kind === "group" ? "group" : body.kind === "refund" ? "refund" : "student";
   if (!isValidOrderNumber(orderNumber) || html.length < 20 || html.length > 400_000) {
     return NextResponse.json({ error: "Invalid receipt." }, { status: 400 });
   }
@@ -63,13 +63,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Receipt content is not allowed." }, { status: 400 });
   }
 
-  const table = kind === "group" ? "group_orders" : "orders";
-  const { data: order, error: orderError } = await admin
-    .from(table)
-    .select("id")
-    .eq("order_number", orderNumber)
-    .limit(1)
-    .maybeSingle();
+  // A credit note is stored only for an approved refund; receipts only for real orders.
+  const table = kind === "group" ? "group_orders" : kind === "refund" ? "refunds" : "orders";
+  const column = kind === "refund" ? "refund_number" : "order_number";
+  let lookup = admin.from(table).select("id").eq(column, orderNumber);
+  if (kind === "refund") lookup = lookup.eq("status", "approved");
+  const { data: order, error: orderError } = await lookup.limit(1).maybeSingle();
   if (orderError) {
     return NextResponse.json({ error: "Could not check the order." }, { status: 500 });
   }

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ProtectedPage } from "@/components/ProtectedPage";
 import { Button, Card, PageHeader } from "@/components/ui";
+import { FinancialSummary, useFinancialReport } from "@/components/FinancialSummary";
 import { emptySummary, listenAuditLogs, listenDailySummaries, listenExpenses } from "@/services/finance";
 import { listenStockMovements } from "@/services/inventory";
 import { listenRecentOrders } from "@/services/orders";
@@ -34,6 +35,7 @@ function Reports() {
   const startKey = toDateKey(new Date(range.start));
   const endKey = toDateKey(new Date(range.end));
 
+  const report = useFinancialReport(startKey, endKey);
   useEffect(() => listenDailySummaries(startKey, endKey, setSummaries), [startKey, endKey]);
   useEffect(() => listenRecentOrders(setOrders), []);
   useEffect(() => listenExpenses(setExpenses), []);
@@ -85,18 +87,9 @@ function Reports() {
           </>
         ) : null}
       </div>
-      <div className="grid gap-3 md:grid-cols-3">
-        <Card>{t("reports.periodSales")}: {formatSar(totals.total_sales_halalas)}</Card>
+      <FinancialSummary report={report} />
+      <div className="mt-3 grid gap-3 md:grid-cols-3">
         <Card>{t("reports.studentSales")}: {formatSar(totals.student_sales_halalas)}</Card>
-        <Card>{t("reports.groupSales")}: {formatSar(totals.group_sales_halalas)}</Card>
-        <Card>{t("cash")}: {formatSar(totals.cash_sales_halalas)}</Card>
-        <Card>{t("mada")}: {formatSar(totals.mada_sales_halalas)}</Card>
-        <Card>{t("card")}: {formatSar(totals.card_sales_halalas)}</Card>
-        <Card>{t("apple_pay")}: {formatSar(totals.apple_pay_sales_halalas)}</Card>
-        <Card>{t("refund")}: {formatSar(totals.refunds_halalas)}</Card>
-        <Card>{t("discount")}: {formatSar(totals.discounts_halalas)}</Card>
-        <Card>{t("reports.expenses")}: {formatSar(totals.expenses_halalas)}</Card>
-        <Card>{t("reports.profit")}: {formatSar(totals.total_sales_halalas - totals.expenses_halalas)}</Card>
         <Card>{t("reports.orders")}: {totals.order_count}</Card>
       </div>
       <div className="mt-4 grid gap-4 lg:grid-cols-2">

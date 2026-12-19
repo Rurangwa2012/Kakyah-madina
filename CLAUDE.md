@@ -28,8 +28,8 @@ Never rebuild from scratch; extend what exists.
 
 ## Roadmap (one phase at a time, owner approval between phases)
 
-0 Assessment (done) · 1A Critical security (done on branch, awaiting approval) · 1B Financial
-integrity · 2 Central auth, businesses, workspaces · 3 Central finance ledger · 4 Restaurant
+0 Assessment (done) · 1A Critical security (done, provisionally approved) · 1B Financial
+integrity (done on branch `erp/phase-1b-financial-integrity`, awaiting approval) · 2 Central auth, businesses, workspaces · 3 Central finance ledger · 4 Restaurant
 operations and kitchen production · 5 Catering · 6 Laundry · 7 Integration and staging review ·
 8 Production release. Do not start a phase without the owner's explicit approval.
 
@@ -57,6 +57,18 @@ operations and kitchen production · 5 Catering · 6 Laundry · 7 Integration an
 - Every financial write is atomic (one function call) and idempotent (idempotency key).
 - Production migrations need: backup, read-only schema comparison, dry run on staging,
   data-preservation test, written rollback, owner approval. See `docs/erp/MIGRATIONS.md`.
+
+## Financial rules (Phase 1B)
+
+- Every money movement is a `payments` row: `direction` in/out, `kind`, `shift_id`, `business_date`.
+  Cash in a drawer only through a cashier's open shift.
+- Refunds only through `create_refund` / `create_group_refund` -> `approve_refund` | `reject_refund`
+  -> `confirm_refund_settlement`. Never exceed what was paid; a refund belongs to its approval day.
+- Group orders: payments via `record_group_payment`; revenue on `complete_group_order`; payment status
+  is separate from fulfilment status.
+- Settlement reports are compared, never counted as sales. No invented Hala API.
+- Purchases via `create_purchase` only; a purchase is stock, never also an expense.
+- Sales minus expenses is a "preliminary operational estimate" until the Phase 3 ledger.
 
 ## Testing requirements
 

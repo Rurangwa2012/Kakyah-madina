@@ -6,15 +6,17 @@ import { Button, Card, EmptyState, PageHeader } from "@/components/ui";
 import { MenuPicker } from "@/components/MenuPicker";
 import { useAuth } from "@/hooks/useAuth";
 import { useMenu } from "@/hooks/useMenu";
-import { createGroupOrder, listenGroupOrders, updateGroupOrderStatus } from "@/services/orders";
+import { GroupOrderPanel } from "@/components/GroupOrderPanel";
+import { completeGroupOrder, createGroupOrder, listenGroupOrders } from "@/services/orders";
+import { listenRefunds } from "@/services/refunds";
 import { getSettings } from "@/services/catalog";
 import { groupReceiptHtml } from "@/services/printer";
 import { issueReceipt } from "@/services/receipts";
-import { formatDateTime } from "@/utils/date";
+import { endOfDay, formatDateTime, riyadhLocalToMs, startOfDay } from "@/utils/date";
 import { linesSummary } from "@/utils/format";
-import { formatSar, lineTotal, orderSubtotal } from "@/utils/money";
+import { formatSar, lineTotal, orderSubtotal, sarToHalalas } from "@/utils/money";
 import { useI18n } from "@/i18n/I18nProvider";
-import type { GroupFulfillment, GroupOrder, GroupPaymentStatus, MenuItem, OrderLine } from "@/types";
+import { PAYMENT_METHODS, type GroupFulfillment, type GroupOrder, type MenuItem, type OrderLine, type PaymentMethod, type Refund } from "@/types";
 
 export default function GroupOrdersPage() {
   return (
@@ -30,7 +32,9 @@ function GroupOrders() {
   const { items } = useMenu();
   const [orders, setOrders] = useState<GroupOrder[]>([]);
   const [lines, setLines] = useState<OrderLine[]>([]);
-  const [filter, setFilter] = useState<"today" | "upcoming" | "completed">("upcoming");
+  const [filter, setFilter] = useState<"today" | "upcoming" | "completed" | "cancelled">("upcoming");
+  const [refunds, setRefunds] = useState<Refund[]>([]);
+  const [selectedId, setSelectedId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
@@ -41,21 +45,24 @@ function GroupOrders() {
     location: "",
     fulfillment: "pickup" as GroupFulfillment,
     pickup_local: "",
-    payment_status: "not_paid" as GroupPaymentStatus,
+    deposit_sar: "0",
+    deposit_method: "cash" as PaymentMethod,
+    deposit_reference: "",
   });
 
   useEffect(() => listenGroupOrders(setOrders), []);
+  useEffect(() => listenRefunds(setRefunds), []);
+  const selected = orders.find((order) => order.id === selectedId) ?? null;
 
   const total = useMemo(() => orderSubtotal(lines), [lines]);
   const quantity = useMemo(() => lines.reduce((sum, line) => sum + line.quantity, 0), [lines]);
 
   const shown = useMemo(() => {
-    const start = new Date();
-    start.setHours(0, 0, 0, 0);
-    const end = new Date();
-    end.setHours(23, 59, 59, 999);
+    const start = startOfDay();
+    const end = endOfDay();
     return orders.filter((order) => {
       if (filter === "completed") return order.status === "completed";
+      if (filter === "cancelled") return order.status === "cancelled";
       if (filter === "today") return order.pickup_time >= start.getTime() && order.pickup_time <= end.getTime();
       return order.status === "pending";
     });
@@ -109,7 +116,8 @@ function GroupOrders() {
     setError("");
     try {
       const settings = await getSettings();
-      const pickup_time = form.pickup_local ? new Date(form.pickup_local).getTime() : Date.now();
+      const pickup_time = form.pickup_local ? riyadhLocalToMs(form.pickup_local) : Date.now();
+      const deposit = sarToHalalas(Number(form.deposit_sar) || 0);
       const order = await createGroupOrder({
         group_name: form.group_name,
         contact_number: form.contact_number,
@@ -117,12 +125,14 @@ function GroupOrders() {
         lines,
         fulfillment: form.fulfillment,
         pickup_time,
-        payment_status: form.payment_status,
+        deposit_halalas: deposit,
+        deposit_method: deposit > 0 ? form.deposit_method : null,
+        deposit_reference: form.deposit_reference,
         idempotency_key: idempotency.current,
       });
       idempotency.current = crypto.randomUUID();
       if (complete) {
-        await updateGroupOrderStatus(order, "completed", profile);
+        await completeGroupOrder(order);
       }
       const html = groupReceiptHtml({ ...order, settings });
       await issueReceipt(html, order.order_number, { print, kind: "group" });
@@ -132,7 +142,9 @@ function GroupOrders() {
         location: "",
         fulfillment: "pickup",
         pickup_local: "",
-        payment_status: "not_paid",
+        deposit_sar: "0",
+        deposit_method: "cash",
+        deposit_reference: "",
       });
       setLines([]);
     } catch (err) {
@@ -182,16 +194,36 @@ function GroupOrders() {
                 />
               </div>
               <div>
-                <label>{t("group.payment")}</label>
+                <label>{t("fin.group.deposit")}</label>
+                <input
+                  name="deposit"
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={form.deposit_sar}
+                  onChange={(e) => setForm({ ...form, deposit_sar: e.target.value })}
+                />
+              </div>
+              <div>
+                <label>{t("fin.group.depositMethod")}</label>
                 <select
-                  value={form.payment_status}
-                  onChange={(e) =>
-                    setForm({ ...form, payment_status: e.target.value as GroupPaymentStatus })
-                  }
+                  name="deposit-method"
+                  value={form.deposit_method}
+                  onChange={(e) => setForm({ ...form, deposit_method: e.target.value as PaymentMethod })}
                 >
-                  <option value="paid">{t("group.paid")}</option>
-                  <option value="not_paid">{t("group.notPaid")}</option>
+                  {PAYMENT_METHODS.map((method) => (
+                    <option key={method} value={method}>
+                      {t(method)}
+                    </option>
+                  ))}
                 </select>
+              </div>
+              <div>
+                <label>{t("fin.group.reference")}</label>
+                <input
+                  value={form.deposit_reference}
+                  onChange={(e) => setForm({ ...form, deposit_reference: e.target.value })}
+                />
               </div>
               <div className="md:col-span-2">
                 <select
@@ -268,9 +300,15 @@ function GroupOrders() {
       </div>
       <div>
         <div className="mb-3 flex gap-2">
-          {(["today", "upcoming", "completed"] as const).map((key) => (
+          {(["today", "upcoming", "completed", "cancelled"] as const).map((key) => (
             <Button key={key} variant={filter === key ? "primary" : "ghost"} onClick={() => setFilter(key)}>
-              {key === "today" ? t("group.today") : key === "upcoming" ? t("group.upcoming") : t("group.completed")}
+              {key === "today"
+                ? t("group.today")
+                : key === "upcoming"
+                  ? t("group.upcoming")
+                  : key === "completed"
+                    ? t("group.completed")
+                    : t("fin.group.cancelled")}
             </Button>
           ))}
         </div>
@@ -313,10 +351,28 @@ function GroupOrders() {
                     </td>
                     <td className="px-3 py-3">{order.quantity}</td>
                     <td className="px-3 py-3">{formatDateTime(order.pickup_time)}</td>
-                    <td className="px-3 py-3">{order.payment_status === "paid" ? t("group.paid") : t("group.notPaid")}</td>
-                    <td className="px-3 py-3">{order.status === "completed" ? t("group.completed") : t("group.pending")}</td>
+                    <td className="px-3 py-3">
+                      {t(`fin.group.statuses.${order.payment_status}`)}
+                      <span className="block text-xs text-[var(--muted)]">
+                        {t("fin.group.paid")} {formatSar(order.paid_halalas)} · {t("fin.group.balance")} {formatSar(order.balance_halalas)}
+                      </span>
+                    </td>
+                    <td className="px-3 py-3">
+                      {order.status === "completed"
+                        ? t("group.completed")
+                        : order.status === "cancelled"
+                          ? t("fin.group.cancelled")
+                          : t("group.pending")}
+                    </td>
                     <td className="px-3 py-3">
                       <div className="flex flex-wrap gap-2">
+                        <Button
+                          variant={selectedId === order.id ? "primary" : "pay"}
+                          className="min-h-10 text-sm"
+                          onClick={() => setSelectedId(selectedId === order.id ? "" : order.id)}
+                        >
+                          {t("fin.group.payments")}
+                        </Button>
                         <Button
                           variant="ghost"
                           className="min-h-10 text-sm"
@@ -355,6 +411,9 @@ function GroupOrders() {
             </table>
           </div>
         )}
+        {selected ? (
+          <GroupOrderPanel key={selected.id} order={selected} refunds={refunds} onClose={() => setSelectedId("")} />
+        ) : null}
       </div>
     </div>
   );

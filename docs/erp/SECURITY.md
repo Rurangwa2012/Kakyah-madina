@@ -1,6 +1,6 @@
 # Security status
 
-Last updated: 2026-12-19 (Phase 1A, branch `erp/phase-1-security`).
+Last updated: 2026-12-19 (Phase 1B, branch `erp/phase-1b-financial-integrity`).
 
 ## Fixed in Phase 1A
 
@@ -20,16 +20,26 @@ Last updated: 2026-12-19 (Phase 1A, branch `erp/phase-1-security`).
 | — | Owner MFA | TOTP enrolment in Settings, code prompt at login, `require_owner_mfa` setting enforced in `is_owner()`; cannot be switched on without an MFA session | pgTAP S26; e2e settings |
 | — | Last owner lock-out | Last active owner cannot be demoted or deactivated | pgTAP S25 |
 
-## Remaining (not in Phase 1A scope)
+## Fixed in Phase 1B
+
+| Issue | Fix | Proven by |
+| --- | --- | --- |
+| `create_refund` failed on every call; owner refunds skipped posting | Rewritten (`request_refund_internal`, `apply_refund_approval`); owner path approves through the same code | pgTAP P1–P16; integration refunds |
+| Over-refunds, duplicate refunds, double payouts | Cap on pending + approved (also per method) under a row lock; idempotency keys; approval idempotent under concurrency; one payout row per refund (unique index) | pgTAP P4, P5, P11, P16, P17; integration concurrent tests |
+| Cashier could approve refunds | `approve_refund` / `reject_refund` owner-only | pgTAP P6; integration |
+| Card refund shown as done before the terminal processed it | `pending_confirmation` until a reference is confirmed | pgTAP P21–P23; integration |
+| Group-order status changed directly by the browser | Update grant and policy removed; `complete_group_order` / `cancel_group_order` | pgTAP G7, R13; integration |
+| Purchases written by three browser requests | `create_purchase` only; direct writes revoked | pgTAP U3, U6, U7; integration |
+| Owner could edit shifts directly; closed shifts editable | Update policy and grant removed; trigger freezes closed shifts for everyone | pgTAP L5, C6; integration |
+| Credit notes / receipts for unknown refunds | `/api/receipts` `kind=refund` only for approved refunds | integration credit-note test |
+| New internal helpers | Not granted to clients (`refund_capacity`, `apply_refund_approval`, `settle_refund_internal`, `shift_cash_breakdown`, ...) | `scripts/db/verify-phase1b.sql` |
+
+## Remaining
 
 | Issue | Planned | Notes |
 | --- | --- | --- |
-| `create_refund` fails on every call; owner refunds skip posting; over-refunds | Phase 1B | Refunds were already broken before 1A; 1A does not change them |
-| Group-order payments, deposits and balances; revenue on pickup date | Phase 1B | 1A keeps the old reporting behaviour, only server-priced |
-| Receipts still generated in the browser (now validated and immutable) | Phase 1B | Server-side generation |
-| Cash closing ignores group-order cash and later-shift refunds | Phase 1B | |
-| Purchases are 3 separate requests | Phase 1B | Owner-only today |
-| Business date in browser uses device clock | Phase 1B | New functions use Asia/Riyadh |
+| Receipts and credit notes still rendered in the browser (validated, immutable, escaped) | Phase 4 | Server-side generation |
+| Refund approval limit for a future manager role | Phase 2 | Waiting for the owner's limit |
 | Rate limiting is in-memory per serverless instance | Phase 2 | Needs a shared store |
 | `postcss` advisory inside Next.js 15 (GHSA-qx2v-qp2m-jg93 and related) | Next.js 16 upgrade, Phase 2 | Affects processing of attacker-supplied CSS at build time; this app builds only its own CSS |
 | Owner MFA is optional until the owner enables it | Owner action | Enrol in Settings, sign in with the code, then tick "Require MFA" |

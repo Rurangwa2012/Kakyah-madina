@@ -167,7 +167,7 @@ export async function getSettings(): Promise<RestaurantSettings> {
   throwIfError(error);
   if (!data) return defaultSettings();
   const methods = (Array.isArray(data.payment_methods) ? data.payment_methods : ["cash", "mada", "card", "apple_pay"]) as unknown[];
-  const allowed: PaymentMethod[] = ["cash", "mada", "card", "apple_pay", "mobile", "other"];
+  const allowed: PaymentMethod[] = ["cash", "mada", "visa", "card", "apple_pay", "bank_transfer", "mobile", "other"];
   return {
     ...defaultSettings(),
     id: String(data.id),

@@ -166,10 +166,10 @@ describe("Phase 1A regression: restaurant workflows still work", () => {
     });
     expect(error).toBeNull();
     expect((data as { total_halalas: number }).total_halalas).toBe(6000);
-    const { error: statusError } = await cashier.client
-      .from("group_orders")
-      .update({ status: "completed", updated_at: Date.now() })
-      .eq("id", (data as { id: string }).id);
+    // Phase 1B: completion goes through complete_group_order (direct status updates are closed).
+    const { error: statusError } = await cashier.client.rpc("complete_group_order", {
+      p_group_order_id: (data as { id: string }).id,
+    });
     expect(statusError).toBeNull();
   });
 

@@ -245,7 +245,8 @@ reset role;
 select is((select total_halalas from public.group_orders where group_name = 'Regression group'), 7000,
   'R12 group order total is calculated from menu prices (3 x 20 + 2 x 5 SAR)');
 select tests.as_user('a0000000-0000-4000-8000-000000000002');
-select tests.try_exec($$update public.group_orders set status = 'completed' where group_name = 'Regression group'$$);
+-- Phase 1B: completion goes through complete_group_order (direct status updates are closed).
+select tests.try_exec($$select public.complete_group_order((select id from public.group_orders where group_name = 'Regression group'))$$);
 reset role;
 select is((select status from public.group_orders where group_name = 'Regression group'), 'completed',
   'R13 staff can still mark a group order completed');

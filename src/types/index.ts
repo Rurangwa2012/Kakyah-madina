@@ -1,6 +1,18 @@
 export type UserRole = "owner" | "cashier";
 
-export type PaymentMethod = "cash" | "mada" | "card" | "apple_pay" | "mobile" | "other";
+/** "card" means other cards; "mobile" is kept only for historical records. */
+export type PaymentMethod =
+  | "cash"
+  | "mada"
+  | "visa"
+  | "card"
+  | "apple_pay"
+  | "bank_transfer"
+  | "mobile"
+  | "other";
+
+/** Methods staff can choose today (the POS uses the first five). */
+export const PAYMENT_METHODS: PaymentMethod[] = ["cash", "mada", "visa", "card", "apple_pay", "bank_transfer", "other"];
 
 export type OrderStatus =
   | "draft"
@@ -11,7 +23,12 @@ export type OrderStatus =
   | "partially_refunded"
   | "refunded";
 
-export type GroupPaymentStatus = "paid" | "not_paid" | "partially_paid";
+export type GroupPaymentStatus =
+  | "paid"
+  | "not_paid"
+  | "partially_paid"
+  | "partially_refunded"
+  | "refunded";
 
 export type GroupOrderStatus = "pending" | "completed" | "cancelled";
 
@@ -66,6 +83,13 @@ export type AuditAction =
   | "PAYMENT_COMPLETED"
   | "REFUND_REQUESTED"
   | "REFUND_APPROVED"
+  | "REFUND_REJECTED"
+  | "REFUND_SETTLED"
+  | "GROUP_PAYMENT_RECORDED"
+  | "SHIFT_REVIEWED"
+  | "SETTLEMENT_RECORDED"
+  | "PURCHASE_CREATED"
+  | "SUPPLIER_PAYMENT_RECORDED"
   | "DISCOUNT_APPLIED"
   | "STOCK_ADJUSTED"
   | "ZATCA_SETTING_CHANGED";
@@ -144,6 +168,12 @@ export interface GroupOrder {
   payment_status: GroupPaymentStatus;
   status: GroupOrderStatus;
   total_halalas: number;
+  paid_halalas: number;
+  refunded_halalas: number;
+  balance_halalas: number;
+  vat_amount_halalas: number;
+  revenue_date: string;
+  cancel_reason: string;
   cashier_id: string;
   cashier_name: string;
   created_at: number;
@@ -296,3 +326,51 @@ export const EXPENSE_CATEGORIES: ExpenseCategory[] = [
   "maintenance",
   "other",
 ];
+
+export type RefundStatus = "pending" | "approved" | "rejected";
+export type RefundSettlement = "none" | "awaiting_payout" | "pending_confirmation" | "settled" | "legacy";
+export const REFUND_REASONS = [
+  "wrong_item",
+  "quality",
+  "customer_cancelled",
+  "duplicate_charge",
+  "overcharge",
+  "other",
+] as const;
+export type RefundReason = (typeof REFUND_REASONS)[number];
+
+export interface Refund {
+  id: string;
+  refund_number: string;
+  order_number: string;
+  original_order_id: string | null;
+  group_order_id: string | null;
+  amount_halalas: number;
+  vat_amount_halalas: number;
+  ex_vat_halalas: number;
+  revenue_reversal: boolean;
+  reason_code: string;
+  reason_note: string;
+  payment_method: PaymentMethod;
+  status: RefundStatus;
+  settlement_status: RefundSettlement;
+  requested_by_name: string;
+  rejection_reason: string;
+  settlement_reference: string;
+  business_date: string;
+  created_at: number;
+  approved_at: number | null;
+  settled_at: number | null;
+}
+
+export interface PaymentRecord {
+  id: string;
+  amount_halalas: number;
+  payment_method: PaymentMethod;
+  direction: "in" | "out";
+  kind: "sale" | "group_deposit" | "group_payment" | "refund";
+  transaction_reference: string;
+  recorded_by_name: string;
+  business_date: string;
+  created_at: number;
+}

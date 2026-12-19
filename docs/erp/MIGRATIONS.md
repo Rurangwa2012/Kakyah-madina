@@ -8,6 +8,8 @@
 | `202609240001_production_pos.sql` | Shifts, payments, refunds, VAT, POS functions (same as `supabase/upgrade.sql`) | Believed applied by hand. Confirm with the schema comparison below. |
 | `202612190001_phase1a_prepare.sql` | Phase 1A step 1: helpers, MFA support, profile and audit guards, safe sign-up, `create_group_order`, `record_expense` | Not applied. Works with the current live app. |
 | `202612190002_phase1a_lockdown.sql` | Phase 1A step 2: removes direct client writes and public function access | Not applied. Needs the Phase 1A app version live first. |
+| `202612200001_phase1b_financial_integrity.sql` | Phase 1B step 1: refunds, group payments, cash closing, payment methods, settlement reports, purchases, report; backfills new columns only | Not applied. Works with the Phase 1A app. |
+| `202612200002_phase1b_lockdown.sql` | Phase 1B step 2: closes direct group-order status updates and purchase writes; recognises revenue for group orders completed directly in between | Not applied. Needs the Phase 1B app version live first. |
 
 Rules: never edit an applied migration; add a new one. Additive changes only unless the owner
 approves. Every migration is tested with `npm run test:migration -- <file>` (row hashes of all
@@ -70,7 +72,45 @@ Any difference becomes a new migration or a change to the Phase 1A files, re-tes
   sale after the backup time. It needs the owner's decision at the moment.
 - The insecure pre-1A grants and policies are never restored as a rollback.
 
-## Phase 1B and later
+## Phase 1B production proposal (requires the owner's explicit approval)
+
+Nothing below has been run against production. Phase 1A must be live first (its steps E1–E3).
+1A and 1B can also go out together: apply 1A prepare, 1B step 1, deploy the 1B app, then
+1A lockdown and 1B lockdown.
+
+### What changes in existing data
+
+No existing column of any existing row is changed (proved by `npm run test:migration`: row hashes
+of all 24 tables identical after step 1, all 26 after step 2). New columns are filled:
+
+- `payments.shift_id` / `business_date` from the order; `direction='in'`, `kind='sale'`.
+- `refunds`: approved legacy refunds get `settlement_status='legacy'` and a business date.
+- `group_orders`: legacy `paid` orders get `legacy_paid_halalas = total` and their original
+  revenue date (they were already counted as sales); VAT estimated from current settings.
+- `purchases.paid_halalas = total` where `payment_status='paid'`.
+
+Step 2 additionally bumps the legacy daily summary once for group orders that were marked
+completed directly (old app) after step 1, so their revenue is not lost.
+
+### Steps
+
+| Step | Action | Check | If it fails |
+| --- | --- | --- | --- |
+| 0 | Backup and table counts (section B above); schema-only dump compared read-only (section C) | Owner confirms backup exists | Stop |
+| 1 | Staging: apply both files on the staging project, run the full test suite against staging data, owner tests the Vercel preview (refund request/approve, group deposit + payment + complete, shift close + review, purchase, reconciliation, reports, Arabic, Malay) | `scripts/db/verify-phase1b.sql` all ok | Fix on the branch, repeat |
+| 2 | Production SQL Editor: `begin;` + `202612200001_phase1b_financial_integrity.sql` + `commit;` | Current (1A) app: sale, receipt, group order, expense, shift close still work; table counts unchanged | Transaction rolls back on error. After commit: fix forward (new functions are additive) |
+| 3 | Owner approves merge of the 1B branch; Vercel deploys | Staff log in; refund, group payment, shift close work | Vercel Instant Rollback to the 1A app (safe: step 2 is compatible with it) |
+| 4 | Production: `begin;` + `202612200002_phase1b_lockdown.sql` + `commit;` | `scripts/db/verify-phase1b.sql` all ok | Fix forward. Do not re-grant direct writes |
+| 5 | Table counts again; spot-check one day's report against the till | Counts = before + new live transactions | Investigate before continuing |
+
+### Rollback
+
+- Code: Vercel Instant Rollback to the previous deployment (works after step 2; after step 4 the
+  1A app can no longer change group-order status or record purchases until rolled forward).
+- Database: forward fix only. The migrations add objects and fill new columns; they delete
+  nothing. Restore from backup is the last resort and discards later sales (owner decides).
+
+## Phase 2 and later
 
 To be written per phase. Phase 3 will add the ledger with a backfill and reconciliation plan
 (see the Phase 0 assessment).

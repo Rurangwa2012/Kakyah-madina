@@ -136,6 +136,8 @@ export function groupReceiptHtml(input: {
   total_halalas?: number;
   pickup_time: number;
   payment_status: string;
+  paid_halalas?: number;
+  balance_halalas?: number;
   settings: RestaurantSettings;
 }): string {
   const itemRows =
@@ -176,7 +178,8 @@ export function groupReceiptHtml(input: {
     <tr class="total"><td>TOTAL</td><td class="right">${formatSar(input.total_halalas ?? 0)}</td></tr>
   </table>
   <p>Time: ${formatTime(input.pickup_time)}</p>
-  <p>Payment: ${input.payment_status === "paid" ? "Paid" : "Not Paid"}</p>
+  <p>Payment: ${e(input.payment_status.replaceAll("_", " "))}</p>
+  ${input.paid_halalas !== undefined ? `<p>Paid: ${formatSar(input.paid_halalas)}</p><p>Balance due: ${formatSar(input.balance_halalas ?? 0)}</p>` : ""}
   <p>${e(input.settings.receipt_footer)}</p>
 </body>
 </html>`;
@@ -186,3 +189,60 @@ export const testReceiptHtml = `<!doctype html>
 <html><head><title>Test Print</title>
 <style>@page{size:80mm auto;margin:4mm}body{font-family:monospace;width:72mm;text-align:center}</style>
 </head><body><h1>KAK YAH MADINA</h1><p>Malaysian Food</p><p>TEST PRINT</p><p>80mm receipt</p></body></html>`;
+
+/** Credit note for an approved refund (refers to the original invoice). */
+export function creditNoteHtml(input: {
+  refund_number: string;
+  order_number: string;
+  amount_halalas: number;
+  vat_amount_halalas: number;
+  ex_vat_halalas: number;
+  revenue_reversal: boolean;
+  payment_method: string;
+  reason: string;
+  approved_at: number;
+  settings: RestaurantSettings;
+}): string {
+  const sellerEn = input.settings.seller_legal_name_en || input.settings.restaurant_name;
+  const sellerAr = input.settings.seller_legal_name_ar || input.settings.restaurant_name;
+  const vatNo = input.settings.vat_registration_number || "";
+  const title = input.revenue_reversal
+    ? `<h2>إشعار دائن</h2><h2>CREDIT NOTE</h2>`
+    : `<h2>إيصال إرجاع عربون</h2><h2>DEPOSIT RETURN</h2>`;
+  return `<!doctype html>
+<html>
+<head>
+  <title>${e(input.refund_number)}</title>
+  <meta charset="utf-8" />
+  <style>
+    @page { size: 80mm auto; margin: 4mm; }
+    body { font-family: "Segoe UI", Tahoma, ui-monospace, Consolas, monospace; width: 72mm; color: #111; }
+    h1, h2, p { margin: 0; text-align: center; }
+    h1 { font-size: 16px; }
+    h2 { font-size: 12px; margin-bottom: 6px; }
+    table { width: 100%; font-size: 12px; border-collapse: collapse; }
+    td.right { text-align: right; }
+    .line { border-top: 1px dashed #333; margin: 8px 0; }
+    .total { font-size: 14px; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <h1>${e(sellerAr)}</h1>
+  <h1>${e(sellerEn.toUpperCase())}</h1>
+  ${title}
+  <p>No. ${e(input.refund_number)}</p>
+  <p>Original invoice: ${e(input.order_number)}</p>
+  ${vatNo ? `<p>VAT / الرقم الضريبي: ${e(vatNo)}</p>` : ""}
+  <div class="line"></div>
+  <table>
+    <tr><td>Amount before VAT</td><td class="right">${formatSar(input.ex_vat_halalas)}</td></tr>
+    <tr><td>VAT</td><td class="right">${formatSar(input.vat_amount_halalas)}</td></tr>
+    <tr class="total"><td>TOTAL REFUNDED</td><td class="right">${formatSar(input.amount_halalas)}</td></tr>
+  </table>
+  <div class="line"></div>
+  <p>Refunded by: ${e(input.payment_method)}</p>
+  <p>Reason: ${e(input.reason)}</p>
+  <p>Date: ${formatDate(input.approved_at)} ${formatTime(input.approved_at)}</p>
+</body>
+</html>`;
+}

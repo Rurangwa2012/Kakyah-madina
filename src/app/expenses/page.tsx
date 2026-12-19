@@ -5,7 +5,8 @@ import { ProtectedPage } from "@/components/ProtectedPage";
 import { Button, Card, PageHeader } from "@/components/ui";
 import { useAuth } from "@/hooks/useAuth";
 import { createExpense, listenExpenses } from "@/services/finance";
-import { EXPENSE_CATEGORIES, type Expense, type ExpenseCategory, type PaymentMethod } from "@/types";
+import { listOpenShifts, type Shift } from "@/services/shifts";
+import { EXPENSE_CATEGORIES, PAYMENT_METHODS, type Expense, type ExpenseCategory, type PaymentMethod } from "@/types";
 import { formatSar, sarToHalalas } from "@/utils/money";
 import { toDateKey } from "@/utils/date";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -28,30 +29,42 @@ function ExpensesView() {
     amount: 0,
     payment_method: "cash" as PaymentMethod,
     date_key: toDateKey(),
+    shift_id: "",
   });
+  const [openShifts, setOpenShifts] = useState<Shift[]>([]);
+  const [error, setError] = useState("");
 
   const idempotency = useRef(crypto.randomUUID());
 
   useEffect(() => listenExpenses(setRows), []);
+  useEffect(() => {
+    void listOpenShifts().then(setOpenShifts);
+  }, []);
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     if (!profile) return;
-    await createExpense(
-      {
-        category: form.category,
-        description: form.description,
-        amount_halalas: sarToHalalas(form.amount),
-        payment_method: form.payment_method,
-        date_key: form.date_key,
-        created_by: profile.id,
-        created_by_name: profile.name,
-      },
-      profile,
-      idempotency.current,
-    );
-    idempotency.current = crypto.randomUUID();
-    setForm({ ...form, description: "", amount: 0 });
+    setError("");
+    try {
+      await createExpense(
+        {
+          category: form.category,
+          description: form.description,
+          amount_halalas: sarToHalalas(form.amount),
+          payment_method: form.payment_method,
+          date_key: form.date_key,
+          created_by: profile.id,
+          created_by_name: profile.name,
+        },
+        profile,
+        idempotency.current,
+        form.payment_method === "cash" && form.shift_id ? form.shift_id : null,
+      );
+      idempotency.current = crypto.randomUUID();
+      setForm({ ...form, description: "", amount: 0, shift_id: "" });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("somethingWrong"));
+    }
   }
 
   return (
@@ -86,11 +99,25 @@ function ExpensesView() {
             value={form.payment_method}
             onChange={(e) => setForm({ ...form, payment_method: e.target.value as PaymentMethod })}
           >
-            <option value="cash">{t("cash")}</option>
-            <option value="card">{t("card")}</option>
+            {PAYMENT_METHODS.map((method) => (
+              <option key={method} value={method}>
+                {t(method)}
+              </option>
+            ))}
           </select>
+          {form.payment_method === "cash" ? (
+            <select value={form.shift_id} onChange={(e) => setForm({ ...form, shift_id: e.target.value })}>
+              <option value="">{t("fin.expense.noShift")}</option>
+              {openShifts.map((shift) => (
+                <option key={shift.id} value={shift.id}>
+                  {t("fin.expense.fromShift")}: {shift.cashier_name}
+                </option>
+              ))}
+            </select>
+          ) : null}
           <input type="date" value={form.date_key} onChange={(e) => setForm({ ...form, date_key: e.target.value })} />
           <Button type="submit">{t("expenses.save")}</Button>
+          {error ? <p className="text-sm text-red-700 md:col-span-3">{error}</p> : null}
         </form>
       </Card>
       <div className="overflow-x-auto rounded-2xl border border-[var(--line)] bg-white">

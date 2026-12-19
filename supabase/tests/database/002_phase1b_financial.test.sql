@@ -51,6 +51,15 @@ create or replace function tests.refund_id(p_key text) returns uuid language sql
 create or replace function tests.today() returns text language sql as $$ select public.business_date_key() $$;
 grant execute on all functions in schema tests to anon, authenticated;
 
+-- ---------------------------------------------------------------- isolation
+-- Several checks read whole-day totals. Start from empty transactional tables so data left by
+-- other local suites cannot change them. This whole file runs in one transaction that is
+-- rolled back at the end, so nothing is really removed. LOCAL TEST DATABASE ONLY.
+truncate public.supplier_payments, public.purchase_items, public.purchases, public.settlement_reports,
+  public.payments, public.refunds, public.cash_movements, public.expenses, public.receipts,
+  public.orders, public.group_orders, public.daily_summaries cascade;
+update public.shifts set status = 'closed', closed_at = public.now_ms() where status = 'open';
+
 -- ---------------------------------------------------------------- synthetic data
 insert into auth.users (id, email, raw_user_meta_data) values
   ('a1000000-0000-4000-8000-000000000001', 'owner1b@test.invalid',   '{"name":"Owner 1B"}'),

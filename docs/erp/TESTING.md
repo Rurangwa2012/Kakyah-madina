@@ -69,7 +69,9 @@ Changed 1A tests (intended behaviour change, same intent): pgTAP R13 and the int
 "group order" test now complete the order through `complete_group_order`, because direct status
 updates are closed in 1B.
 
-Fixed during the run: the browser test typed the counted cash before the close-shift form appeared
+Fixed during the run: the 1B pgTAP file read whole-day totals and failed when run after the other
+suites had left data in the local database; it now empties the transactional tables inside its own
+rolled-back transaction and passes on a fresh and on a used database. The browser test typed the counted cash before the close-shift form appeared
 (1 failure in 3 runs); it now waits for the form. Refunds/payments were not in the realtime
 publication, so lists did not refresh after approval; added in the migration.
 

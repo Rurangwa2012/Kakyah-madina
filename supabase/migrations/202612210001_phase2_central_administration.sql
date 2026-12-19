@@ -845,6 +845,11 @@ begin
     new.actor_role := p.role;
     new.created_at := public.now_ms();
     new.source := 'client';
+    -- Restaurant screens log restaurant actions; sign-in and sign-out are group-level.
+    if new.business_id is null and new.action not in ('LOGIN', 'LOGOUT')
+       and public.can_access_business(public.restaurant_business_id()) then
+      new.business_id := public.restaurant_business_id();
+    end if;
     if new.business_id is not null and not public.can_access_business(new.business_id) then
       new.business_id := null;
     end if;

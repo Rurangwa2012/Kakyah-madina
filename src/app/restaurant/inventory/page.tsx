@@ -12,7 +12,7 @@ import {
   saveInventoryItem,
 } from "@/services/inventory";
 import { formatDateTime } from "@/utils/date";
-import { cn } from "@/utils/format";
+import { cn, movementKey } from "@/utils/format";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { InventoryItem, StockMovement, StockMovementType } from "@/types";
 
@@ -198,7 +198,7 @@ function InventoryView() {
           <div className="mt-3 max-h-80 space-y-2 overflow-auto text-sm">
             {history.map((row) => (
               <p key={row.id}>
-                {formatDateTime(row.created_at)} — {row.created_by_name} {row.type} {row.quantity} {row.unit}{" "}
+                {formatDateTime(row.created_at)} — {row.created_by_name} {t(movementKey(row.type))} {row.quantity} {row.unit}{" "}
                 {row.item_name} ({row.previous_quantity} → {row.new_quantity})
               </p>
             ))}

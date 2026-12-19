@@ -148,7 +148,10 @@ const ownerCtx = await browser.newContext({ acceptDownloads: true, viewport: { w
 const owner = await ownerCtx.newPage();
 await step("owner can log in and see the dashboard", async () => {
   await login(owner, "owner-e2e@kakyah.test");
-  await owner.waitForURL(/\/dashboard/, { timeout: 15000 });
+  // Phase 2: an owner with several workspaces (restaurant, finance, administration) lands on the group home
+  await owner.waitForURL(/\/workspace/, { timeout: 15000 });
+  await owner.getByTestId("open-restaurant").click();
+  await owner.waitForURL(/\/restaurant\/dashboard/, { timeout: 15000 });
   await owner.getByText(/preliminary operational estimate/i).first().waitFor({ timeout: 15000 });
   await owner.screenshot({ path: `${shots}/owner-dashboard.png`, fullPage: true });
 });
@@ -206,7 +209,8 @@ await step("cashier can close the shift", async () => {
 });
 await step("cashier is kept out of owner pages", async () => {
   await cashier.goto(`${app}/dashboard`);
-  await cashier.waitForURL(/unauthorized/, { timeout: 10000 });
+  await cashier.waitForURL(/\/workspace\?denied=1|unauthorized/, { timeout: 10000 });
+  if (/\/restaurant\/dashboard/.test(cashier.url())) throw new Error("cashier reached the dashboard");
 });
 
 // ---- owner

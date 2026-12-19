@@ -1,13 +1,13 @@
 import type { Metadata, Viewport } from "next";
 import { AuthProvider } from "@/hooks/useAuth";
 import { I18nProvider } from "@/i18n/I18nProvider";
-import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { AccessProvider } from "@/hooks/useAccess";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Kak Yah Madina",
-  description: "POS and restaurant management for Kak Yah Nasi Kandar",
-  applicationName: "Kak Yah Madina",
+  title: "Kak Yah Group ERP",
+  description: "Kak Yah Group: restaurant, catering, laundry and finance in one platform",
+  applicationName: "Kak Yah Group ERP",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
@@ -33,8 +33,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <I18nProvider>
           <AuthProvider>
-            <LanguageSwitcher />
-            {children}
+            <AccessProvider>{children}</AccessProvider>
           </AuthProvider>
         </I18nProvider>
       </body>

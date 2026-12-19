@@ -1,4 +1,5 @@
 import { financeMessages } from "@/i18n/finance";
+import { groupMessages } from "@/i18n/group";
 
 export type Locale = "en" | "ar" | "ms";
 
@@ -402,6 +403,7 @@ export const messages = {
       notAvailable: "MFA is not available on this server yet.",
     },
     fin: financeMessages.en,
+    grp: groupMessages.en,
   },
   ar: {
     mada: "مدى",
@@ -796,6 +798,7 @@ export const messages = {
       lock: "قفل",
     },
     fin: financeMessages.ar,
+    grp: groupMessages.ar,
   },
   ms: {
     mada: "MADA",
@@ -1190,6 +1193,7 @@ export const messages = {
       lock: "Kunci",
     },
     fin: financeMessages.ms,
+    grp: groupMessages.ms,
   },
 } as const;
 

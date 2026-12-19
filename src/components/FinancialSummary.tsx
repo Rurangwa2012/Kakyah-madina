@@ -22,72 +22,88 @@ export function useFinancialReport(from: string, to: string): FinancialReport | 
   return report;
 }
 
-function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
+function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4 border-b border-[var(--line)] py-2 last:border-b-0">
+      <dt className="text-sm text-[var(--muted)]">{label}</dt>
+      <dd className={strong ? "font-display text-xl tabular-nums" : "text-sm font-semibold tabular-nums"}>{value}</dd>
+    </div>
+  );
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <Card>
-      <p className="text-sm text-[var(--muted)]">{label}</p>
-      <p className="font-display text-2xl">{value}</p>
-      {hint ? <p className="mt-1 text-xs text-[var(--muted)]">{hint}</p> : null}
+      <h3 className="mb-1 text-xs font-bold uppercase tracking-wider text-[var(--muted)]">{title}</h3>
+      <dl>{children}</dl>
     </Card>
   );
 }
 
-/** Sales, VAT, refunds, payments, expenses and balances for the owner, from source records. */
+function Headline({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-2xl bg-[var(--panel)] p-4 ring-1 ring-[var(--line)]">
+      <p className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">{label}</p>
+      <p className="font-display mt-1 text-2xl tabular-nums">{value}</p>
+    </div>
+  );
+}
+
+/** Sales, VAT, refunds, payments, expenses and balances, grouped so each figure has room. */
 export function FinancialSummary({ report }: { report: FinancialReport | null }) {
   const { t } = useI18n();
   if (!report) return <p className="text-sm text-[var(--muted)]">{t("loading")}</p>;
   const methods = Object.entries(report.payments_received).sort((a, b) => b[1] - a[1]);
   const paidOut = Object.entries(report.refunds_paid_out);
+  const vat = report.pos_sales.vat_halalas + report.group_orders.vat_halalas - report.refunds.vat_halalas;
   return (
-    <div className="space-y-3" data-testid="financial-summary">
+    <div className="space-y-4" data-testid="financial-summary">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label={t("fin.report.grossSales")} value={formatSar(report.pos_sales.gross_halalas)} />
-        <Stat label={t("fin.report.discounts")} value={formatSar(report.pos_sales.discounts_halalas)} />
-        <Stat label={t("fin.report.netSales")} value={formatSar(report.pos_sales.net_inc_vat_halalas)} />
-        <Stat label={t("fin.report.vat")} value={formatSar(report.pos_sales.vat_halalas + report.group_orders.vat_halalas - report.refunds.vat_halalas)} />
-        <Stat label={t("fin.report.groupRevenue")} value={formatSar(report.group_orders.revenue_inc_vat_halalas)} />
-        <Stat label={t("fin.report.refunds")} value={formatSar(report.refunds.approved_halalas)} />
-        <Stat label={t("fin.report.depositReturns")} value={formatSar(report.refunds.deposit_returns_halalas)} />
-        <Stat
-          label={t("fin.report.pendingRefunds")}
-          value={`${report.refunds.pending_count} · ${formatSar(report.refunds.pending_halalas)}`}
-        />
-        <Stat label={t("fin.report.cash")} value={formatSar(report.cash_received_halalas)} />
-        <Stat label={t("fin.report.electronic")} value={formatSar(report.electronic_received_halalas)} />
-        <Stat label={t("fin.report.expenses")} value={formatSar(report.expenses.total_halalas)} />
-        <Stat label={t("fin.report.purchases")} value={formatSar(report.purchases.total_halalas)} />
-        <Stat label={t("fin.report.outstanding")} value={formatSar(report.outstanding.group_balance_due_halalas)} />
-        <Stat label={t("fin.report.deposits")} value={formatSar(report.outstanding.customer_deposits_held_halalas)} />
-        <Stat label={t("fin.report.supplierBalance")} value={formatSar(report.outstanding.supplier_balance_halalas)} />
-        <Stat label={t("fin.report.netExVat")} value={formatSar(report.net_sales_ex_vat_halalas)} />
+        <Headline label={t("fin.report.netExVat")} value={formatSar(report.net_sales_ex_vat_halalas)} />
+        <Headline label={t("fin.report.vat")} value={formatSar(vat)} />
+        <Headline label={t("fin.report.cash")} value={formatSar(report.cash_received_halalas)} />
+        <Headline label={t("fin.report.electronic")} value={formatSar(report.electronic_received_halalas)} />
       </div>
-      <Card className="border-[var(--gold)]">
-        <p className="text-sm font-semibold">{t("fin.report.estimate")}</p>
-        <p className="font-display text-3xl" data-testid="preliminary-estimate">
-          {formatSar(report.preliminary_operational_estimate_halalas)}
-        </p>
-        <p className="mt-1 text-xs text-[var(--muted)]">{t("fin.report.estimateNote")}</p>
-      </Card>
-      <div className="grid gap-3 md:grid-cols-2">
-        <Card>
-          <h3 className="font-display text-xl">{t("fin.report.byMethod")}</h3>
-          {methods.length === 0 ? <p className="text-sm text-[var(--muted)]">—</p> : null}
+      <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
+        <Section title={t("grp.report.sales")}>
+          <Row label={t("fin.report.grossSales")} value={formatSar(report.pos_sales.gross_halalas)} />
+          <Row label={t("fin.report.discounts")} value={formatSar(report.pos_sales.discounts_halalas)} />
+          <Row label={t("fin.report.netSales")} value={formatSar(report.pos_sales.net_inc_vat_halalas)} />
+          <Row label={t("fin.report.groupRevenue")} value={formatSar(report.group_orders.revenue_inc_vat_halalas)} />
+          <Row label={t("grp.report.orders")} value={String(report.pos_sales.orders)} />
+        </Section>
+        <Section title={t("fin.report.byMethod")}>
+          {methods.length === 0 ? <Row label="—" value={formatSar(0)} /> : null}
           {methods.map(([method, amount]) => (
-            <p key={method} className="flex justify-between text-sm">
-              <span>{t(method)}</span>
-              <span>{formatSar(amount)}</span>
-            </p>
+            <Row key={method} label={t(method)} value={formatSar(amount)} />
           ))}
-        </Card>
-        <Card>
-          <h3 className="font-display text-xl">{t("fin.report.refundsPaid")}</h3>
-          {paidOut.length === 0 ? <p className="text-sm text-[var(--muted)]">—</p> : null}
+        </Section>
+        <Section title={t("grp.report.refunds")}>
+          <Row label={t("fin.report.refunds")} value={formatSar(report.refunds.approved_halalas)} />
+          <Row label={t("fin.report.depositReturns")} value={formatSar(report.refunds.deposit_returns_halalas)} />
+          <Row
+            label={t("fin.report.pendingRefunds")}
+            value={`${report.refunds.pending_count} · ${formatSar(report.refunds.pending_halalas)}`}
+          />
           {paidOut.map(([method, amount]) => (
-            <p key={method} className="flex justify-between text-sm">
-              <span>{t(method)}</span>
-              <span>{formatSar(amount)}</span>
-            </p>
+            <Row key={method} label={`${t("fin.report.refundsPaid")} · ${t(method)}`} value={formatSar(amount)} />
           ))}
+        </Section>
+        <Section title={t("grp.report.costs")}>
+          <Row label={t("fin.report.expenses")} value={formatSar(report.expenses.total_halalas)} />
+          <Row label={t("fin.report.purchases")} value={formatSar(report.purchases.total_halalas)} />
+        </Section>
+        <Section title={t("grp.report.balances")}>
+          <Row label={t("fin.report.outstanding")} value={formatSar(report.outstanding.group_balance_due_halalas)} />
+          <Row label={t("fin.report.deposits")} value={formatSar(report.outstanding.customer_deposits_held_halalas)} />
+          <Row label={t("fin.report.supplierBalance")} value={formatSar(report.outstanding.supplier_balance_halalas)} />
+        </Section>
+        <Card className="border-2 border-[var(--gold)] bg-[#fff6dc]">
+          <p className="text-sm font-semibold">{t("fin.report.estimate")}</p>
+          <p className="font-display mt-1 text-3xl tabular-nums" data-testid="preliminary-estimate">
+            {formatSar(report.preliminary_operational_estimate_halalas)}
+          </p>
+          <p className="mt-2 text-xs text-[var(--muted)]">{t("fin.report.estimateNote")}</p>
         </Card>
       </div>
     </div>

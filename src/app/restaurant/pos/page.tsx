@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ProtectedPage } from "@/components/ProtectedPage";
 import { Button, Card, PageHeader } from "@/components/ui";
 import { MenuPicker } from "@/components/MenuPicker";
+import { PaymentMethodPicker } from "@/components/PaymentMethodPicker";
 import { useAuth } from "@/hooks/useAuth";
 import { useMenu } from "@/hooks/useMenu";
 import { createStudentOrder } from "@/services/orders";
@@ -163,15 +164,17 @@ function StudentPos() {
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[var(--panel)] px-4 py-3 text-sm font-semibold">
-        <span>Kak Yah · {profile?.name}</span>
+        <span>{profile?.name}</span>
         <span>{online ? t("online") : t("offline")}</span>
         <span>POS-01 · {shiftOpen ? t("pos.shiftOpen") : t("pos.shiftClosed")}</span>
-        <span>{clock} Asia/Riyadh</span>
+        <span>
+          {clock} · {t("grp.pos.riyadhTime")}
+        </span>
       </div>
       {!shiftOpen ? (
         <Card className="mb-4">
           <p className="font-semibold">{t("pos.needShift")}</p>
-          <Link href="/shifts" className="mt-2 inline-block text-[var(--spice)]">
+          <Link href="/restaurant/shifts" className="mt-2 inline-block text-[var(--spice)]">
             {t("pos.openShiftLink")}
           </Link>
         </Card>
@@ -245,19 +248,9 @@ function StudentPos() {
               <span>{formatSar(total)}</span>
             </div>
           </div>
-          <div className="mt-4 grid grid-cols-2 gap-2">
-            {methods.map((method) => (
-              <Button
-                key={method}
-                variant={payment === method ? "secondary" : "ghost"}
-                onClick={() => setPayment(method)}
-              >
-                {t(method)}
-              </Button>
-            ))}
-          </div>
+          <PaymentMethodPicker methods={methods} value={payment} onChange={setPayment} />
           <Button className="mt-4 w-full" variant="pay" disabled={busy || lines.length === 0 || !shiftOpen} onClick={() => void payAndPrint()}>
-            {busy ? t("pos.processing") : t("payPrint")}
+            {busy ? t("pos.processing") : `${t("payPrint")} · ${t(payment)}`}
           </Button>
           {printFailed ? (
             <div className="mt-3 space-y-2">

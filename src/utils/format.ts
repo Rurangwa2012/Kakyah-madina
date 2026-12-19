@@ -24,3 +24,17 @@ export function linesSummary(lines: Array<{ name: string; quantity: number }>): 
 export function cn(...classes: Array<string | false | null | undefined>): string {
   return classes.filter(Boolean).join(" ");
 }
+
+const MOVEMENT_KEYS: Record<string, string> = {
+  stock_in: "inventory.stockIn",
+  stock_out: "inventory.stockOut",
+  waste: "inventory.waste",
+  correction: "inventory.correction",
+  buffet_use: "inventory.buffetUse",
+  count: "inventory.count",
+};
+
+/** Translation key for a stock movement type (falls back to the stored word). */
+export function movementKey(type: string): string {
+  return MOVEMENT_KEYS[type] ?? type;
+}

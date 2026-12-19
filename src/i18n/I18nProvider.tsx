@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { LOCALES, messages, type Locale } from "@/i18n/messages";
+import { setDisplayLocale } from "@/utils/date";
 
 const STORAGE_KEY = "kak-yah-lang";
 
@@ -47,6 +48,9 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
     document.documentElement.lang = locale === "ms" ? "ms" : locale;
     document.documentElement.dir = locale === "ar" ? "rtl" : "ltr";
   }, [locale]);
+
+  // set before children render so dates on this render use the chosen language
+  setDisplayLocale(locale);
 
   const value = useMemo<I18nState>(
     () => ({

@@ -59,8 +59,20 @@ export function startOfMonth(date = new Date()): Date {
   return new Date(dateKeyStartMs(`${toDateKey(date).slice(0, 8)}01`));
 }
 
+// Screen dates follow the chosen language (Gregorian calendar, Latin digits). Receipts keep en-GB.
+const DISPLAY_LOCALES: Record<string, string> = {
+  en: "en-GB",
+  ar: "ar-u-ca-gregory-nu-latn",
+  ms: "ms-MY",
+};
+let displayLocale = "en-GB";
+
+export function setDisplayLocale(language: string): void {
+  displayLocale = DISPLAY_LOCALES[language] ?? "en-GB";
+}
+
 export function formatDateTime(ms: number): string {
-  return new Intl.DateTimeFormat("en-GB", {
+  return new Intl.DateTimeFormat(displayLocale, {
     dateStyle: "medium",
     timeStyle: "short",
     timeZone: BUSINESS_TIME_ZONE,

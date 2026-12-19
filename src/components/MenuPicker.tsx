@@ -32,7 +32,7 @@ export function MenuPicker({
         type="button"
         onClick={() => setCategory("Extra")}
         className={cn(
-          "min-h-14 shrink-0 rounded-2xl px-6 text-lg font-extrabold",
+          "min-h-12 shrink-0 rounded-2xl px-6 text-lg font-extrabold",
           category === "Extra" ? "bg-[var(--gold)] text-[var(--ink)]" : "bg-[var(--spice)] text-white",
         )}
       >
@@ -44,7 +44,7 @@ export function MenuPicker({
           type="button"
           onClick={() => setCategory(cat)}
           className={cn(
-            "min-h-14 shrink-0 rounded-2xl px-4 font-semibold",
+            "min-h-12 shrink-0 rounded-2xl px-4 font-semibold",
             category === cat ? "bg-[var(--ink)] text-white" : "bg-white text-[var(--ink)]",
           )}
         >
@@ -60,7 +60,7 @@ export function MenuPicker({
     ) : visible.length === 0 ? (
       <EmptyState title={t("pos.noItems")} body={t("pos.noItemsBody")} />
     ) : (
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-2 content-start items-start gap-3 sm:grid-cols-3 2xl:grid-cols-4">
         {visible.map((item) => {
           const disabled = !item.available || (!allowSoldOut && item.sold_out);
           return (
@@ -70,20 +70,20 @@ export function MenuPicker({
               disabled={disabled}
               onClick={() => onPick(item)}
               className={cn(
-                "rounded-3xl border border-[var(--line)] bg-white p-2 text-start shadow-sm active:scale-[0.98] sm:p-3",
+                "flex flex-col rounded-2xl border border-[var(--line)] bg-white p-2 text-start shadow-sm transition active:scale-[0.98] hover:border-[var(--spice)]",
                 disabled && "opacity-50",
               )}
             >
-              <div className="mb-3 flex aspect-square w-full items-center justify-center overflow-hidden rounded-2xl bg-[var(--paper)]">
+              <div className="mb-2 flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-xl bg-[var(--paper)]">
                 {item.image_url ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={item.image_url} alt="" className="h-full w-full object-cover" />
                 ) : (
-                  <span className="text-6xl sm:text-7xl">🍛</span>
+                  <span aria-hidden className="text-4xl sm:text-5xl">🍛</span>
                 )}
               </div>
-              <p className="text-lg font-bold leading-tight sm:text-xl">{item.name}</p>
-              <p className="text-base font-semibold text-[var(--spice)] sm:text-lg">{formatSar(item.price_halalas)}</p>
+              <p className="line-clamp-2 min-h-[2.5rem] text-base font-bold leading-tight">{item.name}</p>
+              <p className="mt-1 text-base font-bold text-[var(--spice)] tabular-nums">{formatSar(item.price_halalas)}</p>
               <p className="text-xs text-[var(--muted)]">
                 {item.sold_out ? t("pos.soldOut") : item.available ? t("pos.available") : t("pos.unavailable")}
               </p>
@@ -95,7 +95,7 @@ export function MenuPicker({
 
   if (layout === "rail") {
     return (
-      <div className="grid gap-4 xl:grid-cols-[180px_1fr]">
+      <div className="grid items-start gap-4 xl:grid-cols-[180px_1fr]">
         {cats}
         {grid}
       </div>

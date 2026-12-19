@@ -3,29 +3,24 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
+import { useAccess } from "@/hooks/useAccess";
 import { useI18n } from "@/i18n/I18nProvider";
+import { landingPath } from "@/services/access";
 
 export default function HomePage() {
-  const { loading, profile, firebaseUser } = useAuth();
+  const { loading, profile, firebaseUser, needsMfa } = useAuth();
+  const { access, loading: accessLoading } = useAccess();
   const { t } = useI18n();
   const router = useRouter();
 
   useEffect(() => {
-    if (loading) return;
-    if (!firebaseUser) {
+    if (loading || accessLoading) return;
+    if (!firebaseUser || needsMfa) {
       router.replace("/login");
       return;
     }
-    if (!profile?.active) {
-      router.replace("/unauthorized");
-      return;
-    }
-    router.replace(profile.role === "owner" ? "/dashboard" : "/pos");
-  }, [loading, firebaseUser, profile, router]);
+    router.replace(profile?.active ? landingPath(access) : "/unauthorized");
+  }, [loading, accessLoading, firebaseUser, profile, access, needsMfa, router]);
 
-  return (
-    <div className="flex min-h-screen items-center justify-center text-[var(--muted)]">
-      {t("opening")}
-    </div>
-  );
+  return <div className="flex min-h-screen items-center justify-center text-[var(--muted)]">{t("opening")}</div>;
 }

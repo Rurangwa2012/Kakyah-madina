@@ -4,6 +4,7 @@ import { AppShell } from "@/components/AppShell";
 import { RoleGate } from "@/components/RoleGate";
 import type { UserRole } from "@/types";
 
+/** A restaurant page inside the group shell. */
 export function ProtectedPage({
   allow,
   requireInventory = false,
@@ -15,7 +16,7 @@ export function ProtectedPage({
 }) {
   return (
     <RoleGate allow={allow} requireInventory={requireInventory}>
-      <AppShell>{children}</AppShell>
+      <AppShell workspace="restaurant">{children}</AppShell>
     </RoleGate>
   );
 }

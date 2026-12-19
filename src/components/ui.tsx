@@ -23,12 +23,13 @@ export function PageHeader({
 export function Card({
   children,
   className,
+  ...rest
 }: {
   children: React.ReactNode;
   className?: string;
-}) {
+} & Omit<React.HTMLAttributes<HTMLDivElement>, "className" | "children">) {
   return (
-    <div className={cn("rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-4 shadow-sm", className)}>
+    <div className={cn("rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-4 shadow-sm", className)} {...rest}>
       {children}
     </div>
   );
@@ -77,15 +78,6 @@ export function EmptyState({ title, body }: { title: string; body: string }) {
     <Card className="text-center">
       <p className="font-semibold">{title}</p>
       <p className="text-sm text-[var(--muted)]">{body}</p>
-    </Card>
-  );
-}
-
-export function ErrorState({ message }: { message: string }) {
-  return (
-    <Card className="border-red-200 bg-red-50 text-red-800">
-      <p className="font-semibold">Something went wrong</p>
-      <p className="text-sm">{message}</p>
     </Card>
   );
 }

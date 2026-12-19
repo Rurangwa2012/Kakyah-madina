@@ -92,10 +92,10 @@ function SettingsView() {
                 })
               }
             >
-              <option value="browser">Browser</option>
-              <option value="usb">USB (later)</option>
-              <option value="bluetooth">Bluetooth (later)</option>
-              <option value="network">LAN / network (later)</option>
+              <option value="browser">{t("grp.common.browserPrinter")}</option>
+              <option value="usb">{t("grp.common.printerUsb")}</option>
+              <option value="bluetooth">{t("grp.common.printerBluetooth")}</option>
+              <option value="network">{t("grp.common.printerNetwork")}</option>
             </select>
           </div>
           <label className="flex items-center gap-2">

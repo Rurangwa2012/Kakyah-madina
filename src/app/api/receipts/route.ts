@@ -1,49 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
-import { rateLimit } from "@/lib/rateLimit";
+import { authenticate } from "@/lib/serverAuth";
 import { receiptFileName } from "@/utils/receipt";
 import { isSafeReceiptHtml, isValidOrderNumber } from "@/utils/receiptGuard";
 
 /**
  * Stores the first issued copy of a receipt.
  *
- * Security rules (Phase 1A):
- * - caller must be an active staff member;
- * - the order number must belong to an existing order of the stated kind;
+ * Security rules:
+ * - caller must hold restaurant.sell in the restaurant (membership, checked by the database);
+ * - the order must exist AND be readable by the caller (looked up with the caller's own token,
+ *   so row-level security keeps other businesses' orders out);
  * - an issued receipt is never overwritten (reprints return the stored copy);
  * - receipt HTML may not contain scripts, event handlers or embedded frames.
- * Phase 1B moves receipt generation itself to the server.
  */
 export async function POST(req: NextRequest) {
-  const token = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
-  if (!token) {
-    return NextResponse.json({ error: "Not signed in." }, { status: 401 });
-  }
-  if (!rateLimit(`receipts:${token.slice(-24)}`, 60, 60_000)) {
-    return NextResponse.json({ error: "Too many requests. Wait a moment." }, { status: 429 });
-  }
+  const caller = await authenticate(req.headers.get("authorization"), "receipts", 60);
+  if (caller instanceof NextResponse) return caller;
+  const { admin } = caller;
 
-  let admin;
-  try {
-    admin = getSupabaseAdmin();
-  } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Missing service role key." },
-      { status: 500 },
-    );
-  }
-
-  const { data: authData, error: authError } = await admin.auth.getUser(token);
-  if (authError || !authData.user) {
-    return NextResponse.json({ error: "Invalid session." }, { status: 401 });
-  }
-
-  const { data: actor } = await admin
-    .from("profiles")
-    .select("id, active")
-    .eq("id", authData.user.id)
-    .maybeSingle();
-  if (!actor?.active) {
+  const { data: isSeller } = await caller.user.rpc("is_staff");
+  if (isSeller !== true) {
     return NextResponse.json({ error: "Staff profile required." }, { status: 403 });
   }
 
@@ -66,7 +42,7 @@ export async function POST(req: NextRequest) {
   // A credit note is stored only for an approved refund; receipts only for real orders.
   const table = kind === "group" ? "group_orders" : kind === "refund" ? "refunds" : "orders";
   const column = kind === "refund" ? "refund_number" : "order_number";
-  let lookup = admin.from(table).select("id").eq(column, orderNumber);
+  let lookup = caller.user.from(table).select("id, business_id").eq(column, orderNumber);
   if (kind === "refund") lookup = lookup.eq("status", "approved");
   const { data: order, error: orderError } = await lookup.limit(1).maybeSingle();
   if (orderError) {
@@ -99,6 +75,7 @@ export async function POST(req: NextRequest) {
 
   const now = Date.now();
   const { error: rowError } = await admin.from("receipts").insert({
+    business_id: order.business_id,
     order_number: orderNumber,
     kind,
     html,

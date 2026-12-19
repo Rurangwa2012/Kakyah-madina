@@ -208,3 +208,58 @@ export async function recordSettlementReport(input: {
   });
   throwIfError(error);
 }
+
+// ---------------------------------------------------------------- Finance workspace (Phase 2)
+
+export type ReportStatus = "available" | "no_operations";
+
+export interface BusinessReport extends Partial<FinancialReport> {
+  business_id: string;
+  status: ReportStatus;
+}
+
+/** Full report of one business; needs finance.reports for that business. */
+export async function getBusinessReport(businessId: string, from: string, to: string): Promise<BusinessReport> {
+  const { data, error } = await getSupabase().rpc("finance_business_report", {
+    p_business: businessId,
+    p_from: from,
+    p_to: to,
+  });
+  throwIfError(error);
+  return data as BusinessReport;
+}
+
+export interface FinanceSummary {
+  business_id: string;
+  status: ReportStatus;
+  code?: string;
+  name?: string;
+  business_type?: string;
+  net_sales_ex_vat_halalas?: number;
+  vat_halalas?: number;
+  refunds_halalas?: number;
+  expenses_halalas?: number;
+  preliminary_operational_estimate_halalas?: number;
+}
+
+/** Totals only (restricted read-only, e.g. investors). */
+export async function getFinanceSummary(businessId: string, from: string, to: string): Promise<FinanceSummary> {
+  const { data, error } = await getSupabase().rpc("finance_summary", { p_business: businessId, p_from: from, p_to: to });
+  throwIfError(error);
+  return data as FinanceSummary;
+}
+
+export interface ConsolidatedReport {
+  from: string;
+  to: string;
+  businesses: FinanceSummary[];
+  total_net_sales_ex_vat_halalas: number;
+  total_expenses_halalas: number;
+  total_preliminary_estimate_halalas: number;
+}
+
+export async function getConsolidatedReport(from: string, to: string): Promise<ConsolidatedReport> {
+  const { data, error } = await getSupabase().rpc("finance_consolidated", { p_from: from, p_to: to });
+  throwIfError(error);
+  return data as ConsolidatedReport;
+}

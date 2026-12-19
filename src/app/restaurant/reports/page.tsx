@@ -2,15 +2,16 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { ProtectedPage } from "@/components/ProtectedPage";
-import { Button, Card, PageHeader } from "@/components/ui";
+import { Card, PageHeader } from "@/components/ui";
+import { movementKey } from "@/utils/format";
 import { FinancialSummary, useFinancialReport } from "@/components/FinancialSummary";
-import { emptySummary, listenAuditLogs, listenDailySummaries, listenExpenses } from "@/services/finance";
+import { emptySummary, listenDailySummaries, listenExpenses } from "@/services/finance";
 import { listenStockMovements } from "@/services/inventory";
 import { listenRecentOrders } from "@/services/orders";
 import { formatSar } from "@/utils/money";
 import { rangeForFilter, toDateKey, type DateFilter } from "@/utils/date";
 import { useI18n } from "@/i18n/I18nProvider";
-import type { AuditLog, DailySummary, Expense, StockMovement, StudentOrder } from "@/types";
+import type { DailySummary, Expense, StockMovement, StudentOrder } from "@/types";
 
 export default function ReportsPage() {
   return (
@@ -29,7 +30,6 @@ function Reports() {
   const [orders, setOrders] = useState<StudentOrder[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [movements, setMovements] = useState<StockMovement[]>([]);
-  const [logs, setLogs] = useState<AuditLog[]>([]);
 
   const range = rangeForFilter(filter, customStart, customEnd);
   const startKey = toDateKey(new Date(range.start));
@@ -40,7 +40,6 @@ function Reports() {
   useEffect(() => listenRecentOrders(setOrders), []);
   useEffect(() => listenExpenses(setExpenses), []);
   useEffect(() => listenStockMovements(null, setMovements), []);
-  useEffect(() => listenAuditLogs(setLogs), []);
 
   const totals = useMemo(
     () =>
@@ -74,54 +73,68 @@ function Reports() {
   return (
     <div>
       <PageHeader title={t("reports.title")} subtitle={t("reports.subtitle")} />
-      <div className="mb-4 flex flex-wrap gap-2">
-        {(["today", "yesterday", "week", "month", "custom"] as DateFilter[]).map((key) => (
-          <Button key={key} variant={filter === key ? "primary" : "ghost"} onClick={() => setFilter(key)}>
-            {t(key)}
-          </Button>
-        ))}
+      <div className="mb-5 flex flex-wrap items-center gap-2">
+        <div role="group" aria-label={t("grp.report.period")} className="inline-flex flex-wrap rounded-2xl bg-white p-1 ring-1 ring-[var(--line)]">
+          {(["today", "yesterday", "week", "month", "custom"] as DateFilter[]).map((key) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={filter === key}
+              onClick={() => setFilter(key)}
+              className={
+                filter === key
+                  ? "min-h-10 rounded-xl bg-[var(--spice)] px-4 text-sm font-bold text-white"
+                  : "min-h-10 rounded-xl px-4 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--paper)]"
+              }
+            >
+              {t(key)}
+            </button>
+          ))}
+        </div>
         {filter === "custom" ? (
-          <>
-            <input type="date" value={customStart} onChange={(e) => setCustomStart(e.target.value)} />
-            <input type="date" value={customEnd} onChange={(e) => setCustomEnd(e.target.value)} />
-          </>
+          <div className="flex gap-2">
+            <input className="w-auto" type="date" aria-label={t("grp.report.from")} value={customStart} onChange={(e) => setCustomStart(e.target.value)} />
+            <input className="w-auto" type="date" aria-label={t("grp.report.to")} value={customEnd} onChange={(e) => setCustomEnd(e.target.value)} />
+          </div>
         ) : null}
       </div>
       <FinancialSummary report={report} />
-      <div className="mt-3 grid gap-3 md:grid-cols-3">
-        <Card>{t("reports.studentSales")}: {formatSar(totals.student_sales_halalas)}</Card>
-        <Card>{t("reports.orders")}: {totals.order_count}</Card>
-      </div>
+      <p className="mt-3 text-sm text-[var(--muted)]">
+        {t("reports.studentSales")}: <span className="font-semibold text-[var(--ink)]">{formatSar(totals.student_sales_halalas)}</span>
+        {" · "}
+        {t("reports.orders")}: <span className="font-semibold text-[var(--ink)]">{totals.order_count}</span>
+        {" · "}
+        {t("reports.expenseCount")}:{" "}
+        <span className="font-semibold text-[var(--ink)]">
+          {expenses.filter((row) => row.date_key >= startKey && row.date_key <= endKey).length}
+        </span>
+      </p>
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <Card>
-          <h3 className="font-display text-xl">{t("reports.best")}</h3>
-          {best.map(([name, qty]) => (
-            <p key={name}>
-              {name}: {qty}
-            </p>
-          ))}
+          <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-[var(--muted)]">{t("reports.best")}</h3>
+          {best.length === 0 ? <p className="text-sm text-[var(--muted)]">—</p> : null}
+          <ol className="divide-y divide-[var(--line)] text-sm">
+            {best.map(([name, qty]) => (
+              <li key={name} className="flex justify-between gap-3 py-2">
+                <span className="truncate">{name}</span>
+                <span className="font-semibold tabular-nums">{qty}</span>
+              </li>
+            ))}
+          </ol>
         </Card>
         <Card>
-          <h3 className="font-display text-xl">{t("reports.stock")}</h3>
-          {movements.slice(0, 12).map((row) => (
-            <p key={row.id} className="text-sm">
-              {row.item_name} {row.type} {row.quantity}
-            </p>
-          ))}
-        </Card>
-        <Card>
-          <h3 className="font-display text-xl">{t("reports.activity")}</h3>
-          {logs.slice(0, 12).map((log) => (
-            <p key={log.id} className="text-sm">
-              {log.message}
-            </p>
-          ))}
-        </Card>
-        <Card>
-          <h3 className="font-display text-xl">{t("reports.expenseCount")}</h3>
-          <p>
-            {expenses.filter((row) => row.date_key >= startKey && row.date_key <= endKey).length} {t("reports.records")}
-          </p>
+          <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-[var(--muted)]">{t("reports.stock")}</h3>
+          {movements.length === 0 ? <p className="text-sm text-[var(--muted)]">—</p> : null}
+          <ul className="divide-y divide-[var(--line)] text-sm">
+            {movements.slice(0, 10).map((row) => (
+              <li key={row.id} className="flex justify-between gap-3 py-2">
+                <span className="truncate">{row.item_name}</span>
+                <span className="shrink-0 text-[var(--muted)]">
+                  {t(movementKey(row.type))} · <span className="font-semibold text-[var(--ink)] tabular-nums">{row.quantity}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
         </Card>
       </div>
     </div>

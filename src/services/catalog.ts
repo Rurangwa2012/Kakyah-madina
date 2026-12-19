@@ -2,7 +2,6 @@ import { SETTINGS_DOC_ID } from "@/lib/collections";
 import { writeAuditLog } from "@/lib/firestore";
 import { listenQuery, type Unsubscribe } from "@/lib/listen";
 import { getSupabase, throwIfError } from "@/lib/supabase";
-import { profileFromDoc } from "@/lib/userProfile";
 import type { AppUser, MenuItem, PaymentMethod, RestaurantSettings } from "@/types";
 
 function mapMenu(row: Record<string, unknown>): MenuItem {
@@ -215,68 +214,6 @@ export async function saveSettings(settings: RestaurantSettings, actor: AppUser)
   await writeAuditLog({
     action: "SETTINGS_UPDATED",
     message: `${actor.name} updated restaurant settings`,
-    actor_id: actor.id,
-    actor_name: actor.name,
-    actor_role: actor.role,
-  });
-}
-
-export function listenUsers(cb: (users: AppUser[]) => void): Unsubscribe {
-  return listenQuery(
-    "profiles",
-    async () => {
-      const { data, error } = await getSupabase().from("profiles").select("*");
-      throwIfError(error);
-      return (data ?? [])
-        .map((row) => profileFromDoc(String(row.id), row as Record<string, unknown>))
-        .sort((a, b) => b.created_at - a.created_at);
-    },
-    cb,
-  );
-}
-
-export async function createStaffAccount(input: {
-  name: string;
-  email: string;
-  password: string;
-  role: AppUser["role"];
-  inventory_access: boolean;
-  active: boolean;
-}): Promise<void> {
-  const { data } = await getSupabase().auth.getSession();
-  const token = data.session?.access_token;
-  if (!token) throw new Error("Not signed in.");
-  const res = await fetch("/api/employees", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(input),
-  });
-  const payload = (await res.json()) as { error?: string };
-  if (!res.ok) throw new Error(payload.error || "Could not create staff login.");
-}
-
-export async function saveEmployee(
-  user: Partial<AppUser> & { id: string; name: string; email: string; role: AppUser["role"] },
-  actor: AppUser,
-): Promise<void> {
-  const { data: existing } = await getSupabase().from("profiles").select("id, created_at").eq("id", user.id).maybeSingle();
-  const { error } = await getSupabase().from("profiles").upsert({
-    id: user.id,
-    name: user.name,
-    email: user.email,
-    role: user.role,
-    inventory_access: user.inventory_access ?? true,
-    active: user.active ?? true,
-    updated_at: Date.now(),
-    created_at: existing ? Number(existing.created_at ?? Date.now()) : Date.now(),
-  });
-  throwIfError(error);
-  await writeAuditLog({
-    action: existing ? "EMPLOYEE_UPDATED" : "EMPLOYEE_CREATED",
-    message: `${actor.name} ${existing ? "updated" : "added"} employee ${user.name}`,
     actor_id: actor.id,
     actor_name: actor.name,
     actor_role: actor.role,

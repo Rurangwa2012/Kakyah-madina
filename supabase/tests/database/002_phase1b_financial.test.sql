@@ -68,6 +68,9 @@ update public.profiles set role = 'owner', active = true, inventory_access = tru
   where id = 'a1000000-0000-4000-8000-000000000001';
 update public.profiles set role = 'cashier', active = true, inventory_access = true
   where id = 'a1000000-0000-4000-8000-000000000002';
+-- Phase 2: access comes from business memberships (setup only; assertions unchanged)
+select public.service_set_restaurant_role('a1000000-0000-4000-8000-000000000001', 'restaurant_owner');
+select public.service_set_restaurant_role('a1000000-0000-4000-8000-000000000002', 'restaurant_cashier');
 update public.settings set vat_enabled = true, vat_inclusive = true, vat_rate_basis_points = 1500,
   require_open_shift = true, cashier_max_discount_halalas = 0 where id = 'restaurant';
 insert into public.menu (id, name, price_halalas, available) values

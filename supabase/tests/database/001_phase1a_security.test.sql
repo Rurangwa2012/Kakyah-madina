@@ -55,6 +55,12 @@ update public.profiles set role = 'cashier', active = true, inventory_access = t
 update public.profiles set role = 'cashier'
   where role = 'owner' and id <> 'a0000000-0000-4000-8000-000000000001';
 delete from public.profiles where id = 'a0000000-0000-4000-8000-000000000004';
+-- Phase 2: access comes from business memberships (setup only; assertions unchanged)
+select public.service_set_restaurant_role('a0000000-0000-4000-8000-000000000001', 'restaurant_owner');
+select public.service_set_restaurant_role('a0000000-0000-4000-8000-000000000002', 'restaurant_cashier');
+update public.business_memberships set active = false
+  where user_id <> 'a0000000-0000-4000-8000-000000000001' and active
+    and role_id in (select role_id from public.role_permissions where permission_code = 'restaurant.admin');
 
 insert into public.menu (id, name, price_halalas, available) values
   ('b0000000-0000-4000-8000-000000000001', 'Test Nasi', 2000, true),

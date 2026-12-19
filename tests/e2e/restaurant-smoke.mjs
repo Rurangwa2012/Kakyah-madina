@@ -30,6 +30,12 @@ async function ensureUser(email, role, name) {
   }
   const { error } = await admin.from("profiles").update({ role, active: true, inventory_access: true, name }).eq("id", id);
   if (error) throw error;
+  // Phase 2: restaurant access comes from a business membership.
+  const { error: roleError } = await admin.rpc("service_set_restaurant_role", {
+    p_user: id,
+    p_role_code: role === "owner" ? "restaurant_owner" : "restaurant_cashier",
+  });
+  if (roleError) throw roleError;
   return id;
 }
 

@@ -62,6 +62,12 @@ export async function ensureUser(
     .update({ role: profile.role, active: profile.active, inventory_access: true, name: profile.name })
     .eq("id", id);
   if (error) throw error;
+  // Phase 2: restaurant access comes from a business membership.
+  const { error: roleError } = await admin.rpc("service_set_restaurant_role", {
+    p_user: id,
+    p_role_code: profile.active ? (profile.role === "owner" ? "restaurant_owner" : "restaurant_cashier") : null,
+  });
+  if (roleError) throw roleError;
   return id;
 }
 

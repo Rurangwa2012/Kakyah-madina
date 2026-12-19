@@ -171,7 +171,7 @@ await step("owner creates a laundry receptionist from the employees screen", asy
   await owner.getByTestId(`employee-${newEmail}`).waitFor({ timeout: 15000 });
   await owner.getByTestId(`employee-${newEmail}`).getByText(/receptionist/i).first().waitFor({ timeout: 10000 });
   await owner.waitForTimeout(500);
-  await owner.screenshot({ path: `${shots}/admin-employees.png`, fullPage: true });
+  await owner.screenshot({ path: `${shots}/admin-employees.png` });
 });
 await step("roles and permissions screen shows the permission matrix", async () => {
   await owner.goto(`${app}/admin/roles`);
@@ -269,7 +269,7 @@ await step("23. group home in Arabic on a phone, administration in Malay", async
   await owner.goto(`${app}/admin/employees`);
   await owner.getByText("Pekerja & akses").first().waitFor({ timeout: 15000 });
   await owner.waitForTimeout(500);
-  await owner.screenshot({ path: `${shots}/admin-employees-malay.png`, fullPage: true });
+  await owner.screenshot({ path: `${shots}/admin-employees-malay.png` });
   await owner.evaluate(() => localStorage.setItem("kak-yah-lang", "en"));
 });
 

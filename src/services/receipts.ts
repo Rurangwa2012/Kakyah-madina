@@ -4,7 +4,7 @@ import { receiptFileName } from "@/utils/receipt";
 
 export { receiptFileName };
 
-export type ReceiptKind = "student" | "group";
+export type ReceiptKind = "student" | "group" | "refund";
 
 const CACHE_KEY = "kak-yah-receipts";
 

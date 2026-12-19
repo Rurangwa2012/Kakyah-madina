@@ -21,6 +21,7 @@ const ownerNav = [
   { href: "/buffet", key: "nav.buffet" },
   { href: "/expenses", key: "nav.expenses" },
   { href: "/reports", key: "nav.reports" },
+  { href: "/reconciliation", key: "fin.nav.reconciliation" },
   { href: "/employees", key: "nav.employees" },
   { href: "/activity", key: "nav.activity" },
   { href: "/settings", key: "nav.settings" },

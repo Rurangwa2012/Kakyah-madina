@@ -11,6 +11,7 @@ import {
   listShifts,
   openShift,
   recordCashMovement,
+  reviewShift,
   type CashMovement,
   type Shift,
 } from "@/services/shifts";
@@ -39,6 +40,7 @@ function ShiftsView() {
   const [moveSar, setMoveSar] = useState("0");
   const [reason, setReason] = useState("");
   const [message, setMessage] = useState("");
+  const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
 
   async function refresh() {
     if (!profile) return;
@@ -86,6 +88,16 @@ function ShiftsView() {
     }
   }
 
+  async function onReview(shift: Shift) {
+    setMessage("");
+    try {
+      await reviewShift(shift.id, reviewNotes[shift.id] ?? "");
+      await refresh();
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : t("somethingWrong"));
+    }
+  }
+
   return (
     <div>
       <PageHeader title={t("shifts.title")} subtitle={t("shifts.subtitle")} />
@@ -116,6 +128,7 @@ function ShiftsView() {
             <p>
               {t("shifts.openingCash")}: {formatSar(open.opening_cash_halalas)}
             </p>
+            <p className="mt-2 text-xs text-[var(--muted)]">{t("fin.shift.noDoubleCount")}</p>
             <form onSubmit={onMove} className="mt-3 space-y-2">
               <select value={moveType} onChange={(e) => setMoveType(e.target.value as "cash_in" | "cash_out")}>
                 <option value="cash_in">{t("shifts.cashIn")}</option>
@@ -149,17 +162,68 @@ function ShiftsView() {
           </Card>
         </div>
       )}
-      {profile?.role === "owner" ? (
-        <Card className="mt-4">
-          <h3 className="font-display text-2xl">{t("shifts.history")}</h3>
-          {history.map((row) => (
-            <p key={row.id} className="text-sm">
-              {row.cashier_name} · {row.status} · {formatSar(row.opening_cash_halalas)}
-              {row.cash_difference_halalas != null ? ` · Δ ${formatSar(row.cash_difference_halalas)}` : ""}
-            </p>
-          ))}
-        </Card>
-      ) : null}
+      <Card className="mt-4">
+        <h3 className="font-display text-2xl">{t("shifts.history")}</h3>
+        <div className="overflow-x-auto">
+          <table className="min-w-full text-start text-sm" data-testid="shift-history">
+            <thead>
+              <tr>
+                {[t("orders.cashier"), t("shifts.opened"), t("fin.shift.opening"), t("fin.shift.cashSales"), t("fin.shift.groupCash"),
+                  t("fin.shift.cashIn"), t("fin.shift.cashRefunds"), t("fin.shift.cashExpenses"), t("fin.shift.cashOut"),
+                  t("fin.shift.expected"), t("fin.shift.actual"), t("fin.shift.difference"), t("fin.shift.electronic"), t("orders.status"), ""].map(
+                  (h, i) => (
+                    <th key={i} className="px-2 py-2">{h}</th>
+                  ),
+                )}
+              </tr>
+            </thead>
+            <tbody>
+              {history.map((row) => {
+                const money = (value: number | null) => (value == null ? "—" : formatSar(value));
+                return (
+                  <tr key={row.id} className="border-t border-[var(--line)] align-top">
+                    <td className="px-2 py-2">{row.cashier_name}</td>
+                    <td className="px-2 py-2">{formatDateTime(row.opened_at)}</td>
+                    <td className="px-2 py-2">{formatSar(row.opening_cash_halalas)}</td>
+                    <td className="px-2 py-2">{money(row.cash_sales_halalas)}</td>
+                    <td className="px-2 py-2">{money(row.cash_group_payments_halalas)}</td>
+                    <td className="px-2 py-2">{money(row.cash_in_halalas)}</td>
+                    <td className="px-2 py-2">{money(row.cash_refunds_halalas)}</td>
+                    <td className="px-2 py-2">{money(row.cash_expenses_halalas)}</td>
+                    <td className="px-2 py-2">{money(row.cash_out_halalas)}</td>
+                    <td className="px-2 py-2">{money(row.expected_cash_halalas)}</td>
+                    <td className="px-2 py-2">{money(row.actual_cash_halalas)}</td>
+                    <td className={`px-2 py-2 ${row.cash_difference_halalas ? "font-bold text-[var(--spice)]" : ""}`}>
+                      {money(row.cash_difference_halalas)}
+                    </td>
+                    <td className="px-2 py-2">{money(row.electronic_halalas)}</td>
+                    <td className="px-2 py-2">
+                      {t(`fin.shift.${row.status}`)}
+                      {row.closing_note ? <span className="block text-xs">{row.closing_note}</span> : null}
+                      {row.review_note ? <span className="block text-xs">{row.review_note}</span> : null}
+                    </td>
+                    <td className="px-2 py-2">
+                      {profile?.role === "owner" && row.status === "closed" ? (
+                        <div className="flex gap-2">
+                          <input
+                            className="max-w-40"
+                            placeholder={t("fin.shift.reviewNote")}
+                            value={reviewNotes[row.id] ?? ""}
+                            onChange={(e) => setReviewNotes({ ...reviewNotes, [row.id]: e.target.value })}
+                          />
+                          <Button className="min-h-10 text-sm" onClick={() => void onReview(row)}>
+                            {t("fin.shift.review")}
+                          </Button>
+                        </div>
+                      ) : null}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Card>
     </div>
   );
 }

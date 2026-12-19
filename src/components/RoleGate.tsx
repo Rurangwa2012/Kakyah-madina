@@ -15,7 +15,7 @@ export function RoleGate({
   requireInventory?: boolean;
   children: React.ReactNode;
 }) {
-  const { loading, profile, firebaseUser } = useAuth();
+  const { loading, profile, firebaseUser, needsMfa } = useAuth();
   const { t } = useI18n();
   const router = useRouter();
   const inventoryDenied =
@@ -23,14 +23,14 @@ export function RoleGate({
 
   useEffect(() => {
     if (loading) return;
-    if (!firebaseUser) {
+    if (!firebaseUser || needsMfa) {
       router.replace("/login");
       return;
     }
     if (!profile || !profile.active || !allow.includes(profile.role) || inventoryDenied) {
       router.replace("/unauthorized");
     }
-  }, [loading, firebaseUser, profile, allow, router, inventoryDenied]);
+  }, [loading, firebaseUser, profile, allow, router, inventoryDenied, needsMfa]);
 
   if (loading) {
     return (
@@ -39,7 +39,7 @@ export function RoleGate({
       </div>
     );
   }
-  if (!profile || !profile.active || !allow.includes(profile.role) || inventoryDenied) {
+  if (needsMfa || !profile || !profile.active || !allow.includes(profile.role) || inventoryDenied) {
     return null;
   }
   return <>{children}</>;

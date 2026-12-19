@@ -1,5 +1,3 @@
-import { GROUP_COUNTER_ID } from "@/lib/collections";
-import { bumpDailySummary, nextOrderNumber, writeAuditLog } from "@/lib/firestore";
 import { listenQuery, type Unsubscribe } from "@/lib/listen";
 import { getSupabase, throwIfError } from "@/lib/supabase";
 import { toDateKey } from "@/utils/date";
@@ -10,6 +8,7 @@ import type {
   GroupPaymentStatus,
   OrderLine,
   PaymentMethod,
+  PaymentRecord,
   StudentOrder,
 } from "@/types";
 
@@ -56,6 +55,12 @@ function mapGroup(row: Record<string, unknown>): GroupOrder {
     payment_status: row.payment_status as GroupPaymentStatus,
     status: row.status as GroupOrderStatus,
     total_halalas: Number(row.total_halalas ?? 0),
+    paid_halalas: Number(row.paid_halalas ?? 0),
+    refunded_halalas: Number(row.refunded_halalas ?? 0),
+    balance_halalas: Number(row.balance_halalas ?? 0),
+    vat_amount_halalas: Number(row.vat_amount_halalas ?? 0),
+    revenue_date: String(row.revenue_date ?? ""),
+    cancel_reason: String(row.cancel_reason ?? ""),
     cashier_id: String(row.cashier_id ?? ""),
     cashier_name: String(row.cashier_name ?? ""),
     created_at: Number(row.created_at ?? 0),
@@ -124,43 +129,6 @@ export async function createStudentOrder(input: {
   return mapOrder(data as Record<string, unknown>);
 }
 
-export async function requestRefund(
-  order: StudentOrder,
-  amountHalalas: number,
-  reasonCode: string,
-  reasonNote: string,
-  paymentMethod: PaymentMethod,
-): Promise<void> {
-  const { error } = await getSupabase().rpc("create_refund", {
-    p_order_id: order.id,
-    p_amount_halalas: Math.round(amountHalalas),
-    p_reason_code: reasonCode,
-    p_reason_note: reasonNote,
-    p_payment_method: paymentMethod,
-  });
-  throwIfError(error);
-}
-
-export async function approveRefund(refundId: string): Promise<void> {
-  const { error } = await getSupabase().rpc("approve_refund", { p_refund_id: refundId });
-  throwIfError(error);
-}
-
-export async function cancelStudentOrder(
-  order: StudentOrder,
-  actor: AppUser,
-  refund = false,
-): Promise<void> {
-  if (refund) {
-    await requestRefund(order, order.total_halalas, "other", "Owner refund", order.payment_method);
-    return;
-  }
-  if (order.status === "completed" || order.status === "paid") {
-    throw new Error("Paid orders must be refunded. They cannot be deleted.");
-  }
-  void actor;
-}
-
 export function listenGroupOrders(cb: (orders: GroupOrder[]) => void): Unsubscribe {
   return listenQuery(
     "group_orders",
@@ -175,92 +143,88 @@ export function listenGroupOrders(cb: (orders: GroupOrder[]) => void): Unsubscri
   );
 }
 
+/**
+ * Creates a group order through the protected database function
+ * create_group_order: prices come from the menu, the order number comes from
+ * the server counter, and the summary and audit entry are written in the same
+ * transaction. Totals sent from the browser are not trusted.
+ */
 export async function createGroupOrder(input: {
   group_name: string;
   contact_number: string;
   location: string;
-  food_description: string;
   lines: OrderLine[];
-  quantity: number;
   fulfillment: GroupOrder["fulfillment"];
   pickup_time: number;
-  payment_status: GroupPaymentStatus;
-  total_halalas: number;
-  actor: AppUser;
-  groupPrefix?: string;
+  deposit_halalas: number;
+  deposit_method: PaymentMethod | null;
+  deposit_reference: string;
+  idempotency_key: string;
 }): Promise<GroupOrder> {
-  const order_number = await nextOrderNumber(GROUP_COUNTER_ID, input.groupPrefix ?? "U");
-  const now = Date.now();
-  const payload = {
-    order_number,
-    type: "group" as const,
-    group_name: input.group_name,
-    contact_number: input.contact_number,
-    location: input.location,
-    food_description: input.food_description,
-    lines: input.lines,
-    quantity: Math.round(input.quantity),
-    fulfillment: input.fulfillment,
-    pickup_time: input.pickup_time,
-    payment_status: input.payment_status,
-    status: "pending" as const,
-    total_halalas: Math.round(input.total_halalas),
-    cashier_id: input.actor.id,
-    cashier_name: input.actor.name,
-    created_at: now,
-    updated_at: now,
-    date_key: toDateKey(new Date(input.pickup_time)),
-  };
-  let { data, error } = await getSupabase().from("group_orders").insert(payload).select("id").single();
-  if (error && /lines/i.test(error.message)) {
-    const withoutLines = { ...payload };
-    delete (withoutLines as { lines?: OrderLine[] }).lines;
-    const retry = await getSupabase().from("group_orders").insert(withoutLines).select("id").single();
-    data = retry.data;
-    error = retry.error;
-  }
+  const { data, error } = await getSupabase().rpc("create_group_order", {
+    p_group_name: input.group_name,
+    p_contact_number: input.contact_number,
+    p_location: input.location,
+    p_fulfillment: input.fulfillment,
+    p_pickup_time: Math.round(input.pickup_time),
+    p_items: input.lines.map((line) => ({ menu_id: line.menu_id, quantity: Math.round(line.quantity) })),
+    p_payment_status: "not_paid",
+    p_idempotency_key: input.idempotency_key,
+    p_deposit_halalas: Math.round(input.deposit_halalas),
+    p_deposit_method: input.deposit_halalas > 0 ? input.deposit_method : null,
+    p_deposit_reference: input.deposit_reference,
+  });
   throwIfError(error);
   if (!data) throw new Error("Could not save group order");
-  if (input.payment_status === "paid" && input.total_halalas > 0) {
-    await bumpDailySummary({
-      dateKey: payload.date_key,
-      totalSales: payload.total_halalas,
-      groupSales: payload.total_halalas,
-      orderCount: 1,
-      groupOrderCount: 1,
-    });
-  } else {
-    await bumpDailySummary({
-      dateKey: payload.date_key,
-      orderCount: 1,
-      groupOrderCount: 1,
-    });
-  }
-  await writeAuditLog({
-    action: "GROUP_ORDER_CREATED",
-    message: `${input.actor.name} created ${order_number}`,
-    actor_id: input.actor.id,
-    actor_name: input.actor.name,
-    actor_role: input.actor.role,
-  });
-  return { id: String(data.id), ...payload };
+  return mapGroup(data as Record<string, unknown>);
 }
 
-export async function updateGroupOrderStatus(
-  order: GroupOrder,
-  status: GroupOrderStatus,
-  actor: AppUser,
-): Promise<void> {
-  const { error } = await getSupabase()
-    .from("group_orders")
-    .update({ status, updated_at: Date.now() })
-    .eq("id", order.id);
-  throwIfError(error);
-  await writeAuditLog({
-    action: status === "completed" ? "GROUP_ORDER_COMPLETED" : "GROUP_ORDER_CANCELLED",
-    message: `${actor.name} marked ${order.order_number} ${status}`,
-    actor_id: actor.id,
-    actor_name: actor.name,
-    actor_role: actor.role,
+/** Records a deposit or later payment. Cash needs the caller's open shift. */
+export async function recordGroupPayment(input: {
+  order: GroupOrder;
+  amount_halalas: number;
+  method: PaymentMethod;
+  reference: string;
+  idempotency_key: string;
+}): Promise<void> {
+  const { error } = await getSupabase().rpc("record_group_payment", {
+    p_group_order_id: input.order.id,
+    p_amount_halalas: Math.round(input.amount_halalas),
+    p_method: input.method,
+    p_reference: input.reference,
+    p_idempotency_key: input.idempotency_key,
   });
+  throwIfError(error);
+}
+
+/** Marks the order fulfilled; revenue is recognised on this date (once). */
+export async function completeGroupOrder(order: GroupOrder): Promise<void> {
+  const { error } = await getSupabase().rpc("complete_group_order", { p_group_order_id: order.id });
+  throwIfError(error);
+}
+
+/** Cancels a pending order. Money received stays as credit until refunded. */
+export async function cancelGroupOrder(order: GroupOrder, reason: string): Promise<void> {
+  const { error } = await getSupabase().rpc("cancel_group_order", { p_group_order_id: order.id, p_reason: reason });
+  throwIfError(error);
+}
+
+export async function listGroupPayments(groupOrderId: string): Promise<PaymentRecord[]> {
+  const { data, error } = await getSupabase()
+    .from("payments")
+    .select("*")
+    .eq("group_order_id", groupOrderId)
+    .order("created_at", { ascending: true });
+  throwIfError(error);
+  return (data ?? []).map((row) => ({
+    id: String(row.id),
+    amount_halalas: Number(row.amount_halalas ?? 0),
+    payment_method: row.payment_method as PaymentMethod,
+    direction: (row.direction ?? "in") as PaymentRecord["direction"],
+    kind: (row.kind ?? "sale") as PaymentRecord["kind"],
+    transaction_reference: String(row.transaction_reference ?? ""),
+    recorded_by_name: String(row.recorded_by_name ?? ""),
+    business_date: String(row.business_date ?? ""),
+    created_at: Number(row.created_at ?? 0),
+  }));
 }

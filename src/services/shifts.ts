@@ -15,6 +15,15 @@ export interface Shift {
   cash_difference_halalas: number | null;
   status: ShiftStatus;
   closing_note: string;
+  cash_sales_halalas: number | null;
+  cash_group_payments_halalas: number | null;
+  cash_in_halalas: number | null;
+  cash_refunds_halalas: number | null;
+  cash_expenses_halalas: number | null;
+  cash_out_halalas: number | null;
+  electronic_halalas: number | null;
+  review_note: string;
+  reviewed_at: number | null;
 }
 
 export interface CashMovement {
@@ -27,6 +36,10 @@ export interface CashMovement {
   created_at: number;
 }
 
+function num(value: unknown): number | null {
+  return value == null ? null : Number(value);
+}
+
 function mapShift(row: Record<string, unknown>): Shift {
   return {
     id: String(row.id),
@@ -35,12 +48,21 @@ function mapShift(row: Record<string, unknown>): Shift {
     terminal_id: String(row.terminal_id ?? "POS-01"),
     opened_at: Number(row.opened_at ?? 0),
     opening_cash_halalas: Number(row.opening_cash_halalas ?? 0),
-    closed_at: row.closed_at == null ? null : Number(row.closed_at),
-    expected_cash_halalas: row.expected_cash_halalas == null ? null : Number(row.expected_cash_halalas),
-    actual_cash_halalas: row.actual_cash_halalas == null ? null : Number(row.actual_cash_halalas),
-    cash_difference_halalas: row.cash_difference_halalas == null ? null : Number(row.cash_difference_halalas),
+    closed_at: num(row.closed_at),
+    expected_cash_halalas: num(row.expected_cash_halalas),
+    actual_cash_halalas: num(row.actual_cash_halalas),
+    cash_difference_halalas: num(row.cash_difference_halalas),
     status: row.status as ShiftStatus,
     closing_note: String(row.closing_note ?? ""),
+    cash_sales_halalas: num(row.cash_sales_halalas),
+    cash_group_payments_halalas: num(row.cash_group_payments_halalas),
+    cash_in_halalas: num(row.cash_in_halalas),
+    cash_refunds_halalas: num(row.cash_refunds_halalas),
+    cash_expenses_halalas: num(row.cash_expenses_halalas),
+    cash_out_halalas: num(row.cash_out_halalas),
+    electronic_halalas: num(row.electronic_halalas),
+    review_note: String(row.review_note ?? ""),
+    reviewed_at: num(row.reviewed_at),
   };
 }
 
@@ -112,5 +134,21 @@ export async function recordCashMovement(
     p_amount_halalas: Math.round(amountHalalas),
     p_reason: reason,
   });
+  throwIfError(error);
+}
+
+export async function listOpenShifts(): Promise<Shift[]> {
+  const { data, error } = await getSupabase()
+    .from("shifts")
+    .select("*")
+    .eq("status", "open")
+    .order("opened_at", { ascending: false });
+  throwIfError(error);
+  return (data ?? []).map((row) => mapShift(row as Record<string, unknown>));
+}
+
+/** Owner sign-off on a closed shift. A cash difference needs a note. */
+export async function reviewShift(shiftId: string, note: string): Promise<void> {
+  const { error } = await getSupabase().rpc("review_shift", { p_shift_id: shiftId, p_note: note });
   throwIfError(error);
 }

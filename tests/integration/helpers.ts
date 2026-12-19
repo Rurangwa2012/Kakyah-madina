@@ -1,0 +1,68 @@
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+
+/**
+ * Integration tests run ONLY against a local Supabase stack (`npx supabase start`)
+ * with synthetic data. They refuse any non-local URL so production can never be hit.
+ */
+export const env = {
+  url: process.env.KAKYAH_TEST_SUPABASE_URL ?? "",
+  anonKey: process.env.KAKYAH_TEST_ANON_KEY ?? "",
+  serviceKey: process.env.KAKYAH_TEST_SERVICE_KEY ?? "",
+  appUrl: process.env.KAKYAH_TEST_APP_URL ?? "",
+};
+
+export function assertLocal(): void {
+  for (const value of [env.url, env.appUrl].filter(Boolean)) {
+    const host = new URL(value).hostname;
+    if (host !== "127.0.0.1" && host !== "localhost") {
+      throw new Error(`Refusing to run integration tests against non-local host ${host}`);
+    }
+  }
+  if (!env.url || !env.anonKey || !env.serviceKey) {
+    throw new Error("Set KAKYAH_TEST_SUPABASE_URL, KAKYAH_TEST_ANON_KEY and KAKYAH_TEST_SERVICE_KEY (local stack).");
+  }
+}
+
+export function anonClient(): SupabaseClient {
+  return createClient(env.url, env.anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
+}
+
+export function adminClient(): SupabaseClient {
+  return createClient(env.url, env.serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+}
+
+export const PASSWORD = "Synthetic-Test-Pass-2026";
+
+export async function signedIn(email: string): Promise<{ client: SupabaseClient; token: string; id: string }> {
+  const client = anonClient();
+  const { data, error } = await client.auth.signInWithPassword({ email, password: PASSWORD });
+  if (error || !data.session) throw error ?? new Error("no session");
+  return { client, token: data.session.access_token, id: data.user.id };
+}
+
+export async function ensureUser(
+  email: string,
+  profile: { role: "owner" | "cashier"; active: boolean; name: string },
+): Promise<string> {
+  const admin = adminClient();
+  const { data: list } = await admin.auth.admin.listUsers({ perPage: 1000 });
+  let id = list?.users.find((u) => u.email === email)?.id;
+  if (!id) {
+    const { data, error } = await admin.auth.admin.createUser({
+      email,
+      password: PASSWORD,
+      email_confirm: true,
+      user_metadata: { name: profile.name },
+    });
+    if (error || !data.user) throw error ?? new Error("createUser failed");
+    id = data.user.id;
+  }
+  const { error } = await admin
+    .from("profiles")
+    .update({ role: profile.role, active: profile.active, inventory_access: true, name: profile.name })
+    .eq("id", id);
+  if (error) throw error;
+  return id;
+}
+
+export const uniq = () => Math.random().toString(36).slice(2, 10);

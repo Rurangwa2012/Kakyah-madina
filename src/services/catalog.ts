@@ -151,6 +151,7 @@ const defaultSettings = (): RestaurantSettings => ({
   address_ar: "",
   address_en: "",
   require_open_shift: true,
+  require_owner_mfa: false,
   lock_minutes: 10,
   cashier_max_discount_halalas: 0,
   default_terminal_id: "POS-01",
@@ -166,7 +167,7 @@ export async function getSettings(): Promise<RestaurantSettings> {
   throwIfError(error);
   if (!data) return defaultSettings();
   const methods = (Array.isArray(data.payment_methods) ? data.payment_methods : ["cash", "mada", "card", "apple_pay"]) as unknown[];
-  const allowed: PaymentMethod[] = ["cash", "mada", "card", "apple_pay", "mobile", "other"];
+  const allowed: PaymentMethod[] = ["cash", "mada", "visa", "card", "apple_pay", "bank_transfer", "mobile", "other"];
   return {
     ...defaultSettings(),
     id: String(data.id),
@@ -193,6 +194,7 @@ export async function getSettings(): Promise<RestaurantSettings> {
     address_ar: String(data.address_ar ?? ""),
     address_en: String(data.address_en ?? ""),
     require_open_shift: data.require_open_shift !== false,
+    require_owner_mfa: data.require_owner_mfa === true,
     lock_minutes: Number(data.lock_minutes ?? 10),
     cashier_max_discount_halalas: Number(data.cashier_max_discount_halalas ?? 0),
     default_terminal_id: String(data.default_terminal_id ?? "POS-01"),

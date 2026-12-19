@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { ProtectedPage } from "@/components/ProtectedPage";
+import { OwnerMfaCard } from "@/components/OwnerMfaCard";
 import { Button, Card, PageHeader } from "@/components/ui";
 import { useAuth } from "@/hooks/useAuth";
 import { getSettings, saveSettings } from "@/services/catalog";
@@ -21,6 +22,7 @@ function SettingsView() {
   const { profile } = useAuth();
   const { t } = useI18n();
   const [settings, setSettings] = useState<RestaurantSettings | null>(null);
+  const [saveError, setSaveError] = useState("");
 
   useEffect(() => {
     void getSettings().then(setSettings);
@@ -29,7 +31,12 @@ function SettingsView() {
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     if (!profile || !settings) return;
-    await saveSettings(settings, profile);
+    setSaveError("");
+    try {
+      await saveSettings(settings, profile);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : t("somethingWrong"));
+    }
   }
 
   if (!settings) return <p>{t("settings.loading")}</p>;
@@ -106,6 +113,17 @@ function SettingsView() {
               onChange={(e) => setSettings({ ...settings, owner_approval_required: e.target.checked })}
             />
             {t("settings.approval")}
+          </label>
+          <label className="flex items-start gap-2 md:col-span-2">
+            <input
+              type="checkbox"
+              checked={settings.require_owner_mfa}
+              onChange={(e) => setSettings({ ...settings, require_owner_mfa: e.target.checked })}
+            />
+            <span>
+              {t("mfa.require")}
+              <span className="block text-xs text-[var(--muted)]">{t("mfa.requireHint")}</span>
+            </span>
           </label>
           <label className="flex items-center gap-2 md:col-span-2">
             <input
@@ -192,8 +210,10 @@ function SettingsView() {
               {t("settings.testPrint")}
             </Button>
           </div>
+          {saveError ? <p className="text-sm text-red-700 md:col-span-2">{saveError}</p> : null}
         </form>
       </Card>
+      <OwnerMfaCard />
     </div>
   );
 }

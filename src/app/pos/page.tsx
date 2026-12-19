@@ -17,7 +17,7 @@ import { vatSplit } from "@/utils/tax";
 import { useI18n } from "@/i18n/I18nProvider";
 import Link from "next/link";
 
-const POS_METHODS: PaymentMethod[] = ["cash", "mada", "card", "apple_pay"];
+const POS_METHODS: PaymentMethod[] = ["cash", "mada", "visa", "card", "apple_pay"];
 
 export default function PosPage() {
   return (
@@ -150,7 +150,13 @@ function StudentPos() {
   }
 
   const methods = useMemo(
-    () => (settings?.payment_methods?.length ? settings.payment_methods.filter((m) => POS_METHODS.includes(m)) : POS_METHODS),
+    () => {
+      if (!settings?.payment_methods?.length) return POS_METHODS;
+      // Visa was recorded as "card" before Phase 1B: show it wherever cards are enabled.
+      const enabled = new Set<PaymentMethod>(settings.payment_methods);
+      if (enabled.has("card")) enabled.add("visa");
+      return POS_METHODS.filter((m) => enabled.has(m));
+    },
     [settings],
   );
 

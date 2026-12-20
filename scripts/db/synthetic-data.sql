@@ -6,6 +6,14 @@ insert into auth.users (id, email, raw_user_meta_data) values
 on conflict (id) do nothing;
 update public.profiles set role = 'owner', active = true, inventory_access = true where id = 'e0000000-0000-4000-8000-000000000001';
 update public.profiles set role = 'cashier', active = true, inventory_access = true where id = 'e0000000-0000-4000-8000-000000000002';
+-- From Phase 2 on, access comes from memberships: give the synthetic staff restaurant roles when they exist.
+do $$
+begin
+  if to_regprocedure('public.service_grant_membership(uuid,text,text)') is not null then
+    perform public.service_grant_membership('e0000000-0000-4000-8000-000000000001', 'KY-RESTAURANT', 'restaurant_owner');
+    perform public.service_grant_membership('e0000000-0000-4000-8000-000000000002', 'KY-RESTAURANT', 'restaurant_cashier');
+  end if;
+end $$;
 
 insert into public.menu (id, name, price_halalas) values
   ('f0000000-0000-4000-8000-000000000001', 'Synthetic Nasi Lemak', 2000),

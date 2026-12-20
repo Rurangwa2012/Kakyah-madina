@@ -60,7 +60,8 @@ select 'clients cannot write memberships, roles or permissions directly',
    and not has_table_privilege('authenticated', 'public.businesses', 'update')
 union all
 select 'service-only functions are not callable by clients',
-       not has_function_privilege('authenticated', 'public.bootstrap_group_owner(text)', 'execute')
+       not has_function_privilege('authenticated',
+         coalesce(to_regprocedure('public.bootstrap_group_owner(text,boolean)'), to_regprocedure('public.bootstrap_group_owner(text)')), 'execute')
    and not has_function_privilege('authenticated', 'public.service_grant_membership(uuid,text,text)', 'execute')
    and not has_function_privilege('authenticated', 'public.hit_rate_limit(text,integer,bigint)', 'execute')
 union all

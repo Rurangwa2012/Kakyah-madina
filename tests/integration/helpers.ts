@@ -23,6 +23,18 @@ export function assertLocal(): void {
   }
 }
 
+/**
+ * Synthetic users and records may only be written to a database marked local or staging
+ * (public.deployment_environment). An unmarked database counts as production and is refused.
+ */
+export async function assertNotProduction(): Promise<void> {
+  const { data, error } = await adminClient().rpc("app_environment");
+  if (error) throw new Error(`Cannot read the database environment marker: ${error.message}`);
+  if (data !== "local" && data !== "staging") {
+    throw new Error(`Refusing to write synthetic test data to a database marked "${String(data)}"`);
+  }
+}
+
 export function anonClient(): SupabaseClient {
   return createClient(env.url, env.anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
 }

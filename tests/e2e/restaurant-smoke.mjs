@@ -19,6 +19,13 @@ const shots = process.env.SCREENSHOT_DIR ?? "test-results/e2e";
 mkdirSync(shots, { recursive: true });
 const admin = createClient(url, process.env.KAKYAH_TEST_SERVICE_KEY, { auth: { persistSession: false } });
 const PASSWORD = "Synthetic-Test-Pass-2026";
+{
+  // Synthetic data only in a database marked local or staging (never production).
+  const { data: environment, error } = await admin.rpc("app_environment");
+  if (error || (environment !== "local" && environment !== "staging")) {
+    throw new Error(`Refusing to write synthetic test data to a database marked "${environment ?? error?.message}"`);
+  }
+}
 
 async function ensureUser(email, role, name) {
   const { data: list } = await admin.auth.admin.listUsers({ perPage: 1000 });

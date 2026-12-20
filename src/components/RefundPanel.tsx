@@ -2,7 +2,7 @@
 
 import { FormEvent, useRef, useState } from "react";
 import { Button, Card } from "@/components/ui";
-import { useAuth } from "@/hooks/useAuth";
+import { useAccess } from "@/hooks/useAccess";
 import { useI18n } from "@/i18n/I18nProvider";
 import { getSettings } from "@/services/catalog";
 import { creditNoteHtml } from "@/services/printer";
@@ -34,9 +34,9 @@ export function reservedRefunds(refunds: Refund[], match: (row: Refund) => boole
 
 /** Request form. Cashier requests wait for the owner; the owner's request is approved at once. */
 export function RefundForm({ target, onDone }: { target: RefundTarget; onDone: (message: string) => void }) {
-  const { profile } = useAuth();
+  const { can } = useAccess();
   const { t } = useI18n();
-  const isOwner = profile?.role === "owner";
+  const isOwner = can("restaurant", "restaurant.refund.approve");
   const [amount, setAmount] = useState((target.refundableHalalas / 100).toFixed(2));
   const [method, setMethod] = useState<PaymentMethod>(target.defaultMethod);
   const [reason, setReason] = useState<RefundReason>("quality");
@@ -114,9 +114,10 @@ export function RefundForm({ target, onDone }: { target: RefundTarget; onDone: (
 
 /** Refund history with owner approval/rejection, payout confirmation and credit notes. */
 export function RefundList({ refunds }: { refunds: Refund[] }) {
-  const { profile } = useAuth();
+  const { can } = useAccess();
   const { t } = useI18n();
-  const isOwner = profile?.role === "owner";
+  const isOwner = can("restaurant", "restaurant.refund.approve");
+  const canPayOut = can("restaurant", "restaurant.refund.payout");
   const [busyId, setBusyId] = useState("");
   const [inputs, setInputs] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
@@ -214,7 +215,7 @@ export function RefundList({ refunds }: { refunds: Refund[] }) {
                           </Button>
                         </>
                       ) : null}
-                      {row.status === "approved" && (row.settlement_status === "awaiting_payout" || row.settlement_status === "pending_confirmation") ? (
+                      {canPayOut && row.status === "approved" && (row.settlement_status === "awaiting_payout" || row.settlement_status === "pending_confirmation") ? (
                         <>
                           {row.payment_method !== "cash" ? (
                             <input

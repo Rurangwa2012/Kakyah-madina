@@ -14,7 +14,7 @@ import type { AuditLog, BuffetTracking, DailySummary, GroupOrder, InventoryItem,
 
 export default function DashboardPage() {
   return (
-    <ProtectedPage allow={["owner"]}>
+    <ProtectedPage allow={["owner"]} need="finance.reports">
       <Dashboard />
     </ProtectedPage>
   );

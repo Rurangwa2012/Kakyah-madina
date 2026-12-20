@@ -17,6 +17,13 @@ const shots = process.env.SCREENSHOT_DIR ?? "test-results/e2e";
 mkdirSync(shots, { recursive: true });
 const admin = createClient(url, process.env.KAKYAH_TEST_SERVICE_KEY, { auth: { persistSession: false } });
 const PASSWORD = "Synthetic-Test-Pass-2026";
+{
+  // Synthetic data only in a database marked local or staging (never production).
+  const { data: environment, error } = await admin.rpc("app_environment");
+  if (error || (environment !== "local" && environment !== "staging")) {
+    throw new Error(`Refusing to write synthetic test data to a database marked "${environment ?? error?.message}"`);
+  }
+}
 const run = Date.now().toString(36);
 
 async function member(label, grants, extra = {}) {
@@ -52,7 +59,7 @@ async function step(name, fn) {
 
 const groupOwner = await member("group-owner", [], { name: "E2E Group Owner" });
 {
-  const { error } = await admin.rpc("bootstrap_group_owner", { p_email: groupOwner.email });
+  const { error } = await admin.rpc("bootstrap_group_owner", { p_email: groupOwner.email, p_allow_additional: true });
   if (error) throw error;
 }
 const laundryUser = await member("laundry", [["KY-LAUNDRY", "laundry_manager"]], { name: "E2E Laundry Manager" });
@@ -271,6 +278,39 @@ await step("23. group home in Arabic on a phone, administration in Malay", async
   await owner.waitForTimeout(500);
   await owner.screenshot({ path: `${shots}/admin-employees-malay.png` });
   await owner.evaluate(() => localStorage.setItem("kak-yah-lang", "en"));
+});
+
+// ---------------------------------------------------------------- Phase 3A
+await step("3A. the local environment banner is shown and figures carry the preliminary label", async () => {
+  await owner.goto(`${app}/workspace`);
+  const banner = owner.getByTestId("environment-banner");
+  await banner.waitFor({ timeout: 15000 });
+  if (!/LOCAL DEVELOPMENT/.test(await banner.innerText())) throw new Error("banner does not say local");
+  await owner.getByTestId("figure-status").first().waitFor({ timeout: 15000 });
+  await owner.screenshot({ path: `${shots}/environment-banner-workspace.png` });
+});
+
+const cateringAr = "كاك ياه للتموين (اختبار)";
+await step("3A. a translated business name is saved and shown in Arabic; the registered name is unchanged", async () => {
+  await owner.goto(`${app}/admin/businesses`);
+  await owner.getByRole("button", { name: /KY-CATERING/ }).click();
+  const form = owner.getByTestId("business-form");
+  await form.getByText("KY-CATERING").waitFor({ timeout: 10000 });
+  await form.locator("#biz-name-ar").fill(cateringAr);
+  await form.locator("button[type=submit]").click();
+  await owner.getByText("Business saved.").first().waitFor({ timeout: 10000 });
+  await owner.screenshot({ path: `${shots}/admin-business-translated-name.png`, fullPage: true });
+  await ownerPhone.goto(`${app}/workspace`);
+  await ownerPhone.getByText(cateringAr).first().waitFor({ timeout: 15000 });
+  await ownerPhone.screenshot({ path: `${shots}/workspace-home-phone-arabic-translated.png`, fullPage: true });
+  const { data } = await admin.from("businesses").select("name").eq("code", "KY-CATERING").single();
+  if (data?.name !== "Kak Yah Catering") throw new Error(`registered name changed: ${data?.name}`);
+});
+
+await step("3A. a cashier sees no menu, dashboard, reports, expenses or reconciliation", async () => {
+  for (const path of ["/restaurant/menu", "/restaurant/dashboard", "/restaurant/reports", "/restaurant/expenses", "/restaurant/reconciliation"]) {
+    await expectDenied(tablet, path);
+  }
 });
 
 // ---------------------------------------------------------------- revocation and deactivation

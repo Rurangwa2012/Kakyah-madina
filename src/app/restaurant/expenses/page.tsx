@@ -13,7 +13,7 @@ import { useI18n } from "@/i18n/I18nProvider";
 
 export default function ExpensesPage() {
   return (
-    <ProtectedPage allow={["owner"]}>
+    <ProtectedPage allow={["owner"]} need="finance.expense.record">
       <ExpensesView />
     </ProtectedPage>
   );

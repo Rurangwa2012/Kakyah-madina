@@ -11,7 +11,7 @@ import { PAYMENT_METHODS } from "@/types";
 
 export default function ReconciliationPage() {
   return (
-    <ProtectedPage allow={["owner"]}>
+    <ProtectedPage allow={["owner"]} need="finance.payment.reconcile">
       <Reconciliation />
     </ProtectedPage>
   );

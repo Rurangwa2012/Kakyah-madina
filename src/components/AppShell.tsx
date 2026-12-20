@@ -27,19 +27,19 @@ function useNav(workspace: WorkspaceId): NavItem[] {
     const sell = can("restaurant", "restaurant.sell");
     const stock = admin || can("restaurant", "restaurant.inventory") || (sell && profile?.inventory_access === true);
     return [
-      { href: "/restaurant/dashboard", key: "nav.dashboard", show: admin },
+      { href: "/restaurant/dashboard", key: "nav.dashboard", show: can("restaurant", "finance.reports") },
       { href: "/restaurant/pos", key: "nav.pos", show: sell },
       { href: "/restaurant/group-orders", key: "nav.groupOrders", show: sell },
       { href: "/restaurant/orders", key: admin ? "nav.orders" : "nav.todayOrders", show: sell },
       { href: "/restaurant/shifts", key: "nav.shifts", show: sell },
       { href: "/restaurant/kitchen", key: "grp.nav.kitchen", show: !sell && can("restaurant", "restaurant.kitchen") },
-      { href: "/restaurant/menu", key: "nav.menu", show: admin },
+      { href: "/restaurant/menu", key: "nav.menu", show: can("restaurant", "restaurant.menu") },
       { href: "/restaurant/inventory", key: "nav.inventory", show: stock },
       { href: "/restaurant/purchases", key: "nav.purchases", show: admin },
       { href: "/restaurant/buffet", key: "nav.buffet", show: admin },
-      { href: "/restaurant/expenses", key: "nav.expenses", show: admin },
-      { href: "/restaurant/reports", key: "nav.reports", show: admin },
-      { href: "/restaurant/reconciliation", key: "fin.nav.reconciliation", show: admin },
+      { href: "/restaurant/expenses", key: "nav.expenses", show: can("restaurant", "finance.expense.record") },
+      { href: "/restaurant/reports", key: "nav.reports", show: can("restaurant", "finance.reports") },
+      { href: "/restaurant/reconciliation", key: "fin.nav.reconciliation", show: can("restaurant", "finance.payment.reconcile") },
       { href: "/restaurant/settings", key: "nav.settings", show: admin },
     ];
   }

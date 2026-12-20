@@ -29,7 +29,7 @@ const emptyForm = {
 
 export default function MenuPage() {
   return (
-    <ProtectedPage allow={["owner"]}>
+    <ProtectedPage allow={["owner"]} need="restaurant.menu">
       <MenuManager />
     </ProtectedPage>
   );

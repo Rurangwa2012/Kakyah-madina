@@ -1,5 +1,6 @@
 "use client";
 
+import { businessName } from "@/utils/businessName";
 import { useEffect, useState } from "react";
 import { WorkspacePage } from "@/components/WorkspaceGate";
 import { Card, PageHeader } from "@/components/ui";
@@ -21,7 +22,7 @@ export default function ActivityPage() {
 
 /** Activity logs; the database returns only entries of businesses the person may audit. */
 function Activity() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { canGroup } = useAccess();
   const [scope, setScope] = useState<string>("all");
   const [logs, setLogs] = useState<ActivityEntry[]>([]);
@@ -52,7 +53,7 @@ function Activity() {
           {canGroup("group.audit") ? <option value="group">{t("grp.activity.group")}</option> : null}
           {businesses.map((b) => (
             <option key={b.id} value={b.id}>
-              {b.name}
+              {businessName(b, locale)}
             </option>
           ))}
         </select>

@@ -7,15 +7,18 @@ import type { UserRole } from "@/types";
 /** A restaurant page inside the group shell. */
 export function ProtectedPage({
   allow,
+  need,
   requireInventory = false,
   children,
 }: {
   allow: UserRole[];
+  /** A specific restaurant permission the page needs (Phase 3A), checked instead of the broad role. */
+  need?: string;
   requireInventory?: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <RoleGate allow={allow} requireInventory={requireInventory}>
+    <RoleGate allow={allow} need={need} requireInventory={requireInventory}>
       <AppShell workspace="restaurant">{children}</AppShell>
     </RoleGate>
   );

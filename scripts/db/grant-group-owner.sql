@@ -3,6 +3,9 @@
 --
 --   psql "$DATABASE_URL" -v email='owner@example.com' -f scripts/db/grant-group-owner.sql
 --
+-- If a group owner already exists the script stops. Adding a second owner is a separate decision:
+-- then call  select public.bootstrap_group_owner('<email>', p_allow_additional => true);
+--
 -- The person must already have an active profile. Afterwards, check the result rows below.
 \set ON_ERROR_STOP on
 select public.bootstrap_group_owner(:'email') as membership_id;

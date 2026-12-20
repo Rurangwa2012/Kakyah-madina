@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { ProtectedPage } from "@/components/ProtectedPage";
 import { Button, Card, PageHeader } from "@/components/ui";
+import { useAccess } from "@/hooks/useAccess";
 import { useAuth } from "@/hooks/useAuth";
 import {
   closeShift,
@@ -29,6 +30,7 @@ export default function ShiftsPage() {
 
 function ShiftsView() {
   const { profile } = useAuth();
+  const { can } = useAccess();
   const { t } = useI18n();
   const [open, setOpen] = useState<Shift | null>(null);
   const [history, setHistory] = useState<Shift[]>([]);
@@ -203,7 +205,7 @@ function ShiftsView() {
                       {row.review_note ? <span className="block text-xs">{row.review_note}</span> : null}
                     </td>
                     <td className="px-2 py-2">
-                      {profile?.role === "owner" && row.status === "closed" ? (
+                      {can("restaurant", "restaurant.shift.review") && row.status === "closed" ? (
                         <div className="flex gap-2">
                           <input
                             className="max-w-40"

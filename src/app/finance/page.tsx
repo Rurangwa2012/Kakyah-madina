@@ -1,5 +1,6 @@
 "use client";
 
+import { businessName } from "@/utils/businessName";
 import { useEffect, useMemo, useState } from "react";
 import { WorkspacePage } from "@/components/WorkspaceGate";
 import { FinancialSummary } from "@/components/FinancialSummary";
@@ -31,21 +32,21 @@ type Scope = { kind: "business"; id: string; full: boolean } | { kind: "consolid
 
 /** Finance workspace foundation: existing reports per authorised business; the ledger is Phase 3. */
 function Finance() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { access, canGroup } = useAccess();
   const options = useMemo(() => {
     const list: Array<{ key: string; label: string; scope: Scope }> = access.businesses
       .filter((b) => b.permissions.includes("finance.reports") || b.permissions.includes("finance.summary"))
       .map((b) => ({
         key: b.id,
-        label: b.name,
+        label: businessName(b, locale),
         scope: { kind: "business", id: b.id, full: b.permissions.includes("finance.reports") },
       }));
     if (canGroup("finance.consolidated")) {
       list.push({ key: "consolidated", label: t("grp.finance.consolidated"), scope: { kind: "consolidated" } });
     }
     return list;
-  }, [access.businesses, canGroup, t]);
+  }, [access.businesses, canGroup, t, locale]);
   const [selected, setSelected] = useState("");
   const [filter, setFilter] = useState<DateFilter>("month");
   const range = rangeForFilter(filter);
@@ -158,7 +159,10 @@ function SummaryOnly({ data }: { data: FinanceSummary }) {
 }
 
 function Consolidated({ data }: { data: ConsolidatedReport }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const { access } = useAccess();
+  const nameOf = (id: string, fallback: string | undefined) =>
+    businessName(access.businesses.find((b) => b.id === id) ?? { name: fallback ?? "" }, locale);
   return (
     <Card data-testid="finance-consolidated">
       <div className="overflow-x-auto">
@@ -174,7 +178,7 @@ function Consolidated({ data }: { data: ConsolidatedReport }) {
           <tbody>
             {data.businesses.map((b) => (
               <tr key={b.business_id} className="border-b border-[var(--line)]">
-                <td className="py-2">{b.name}</td>
+                <td className="py-2">{nameOf(b.business_id, b.name)}</td>
                 {b.status === "available" ? (
                   <>
                     <td className="py-2 text-end tabular-nums">{formatSar(b.net_sales_ex_vat_halalas ?? 0)}</td>

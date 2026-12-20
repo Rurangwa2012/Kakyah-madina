@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Card } from "@/components/ui";
+import { FigureStatus } from "@/components/FigureStatus";
 import { listenQuery } from "@/lib/listen";
 import { getFinancialReport, type FinancialReport } from "@/services/finance";
 import { formatSar } from "@/utils/money";
@@ -58,6 +59,10 @@ export function FinancialSummary({ report }: { report: FinancialReport | null })
   const vat = report.pos_sales.vat_halalas + report.group_orders.vat_halalas - report.refunds.vat_halalas;
   return (
     <div className="space-y-4" data-testid="financial-summary">
+      <div className="flex flex-wrap items-center gap-2">
+        <FigureStatus />
+        <span className="text-xs text-[var(--muted)]">{t("grp.status.preliminaryHint")}</span>
+      </div>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Headline label={t("fin.report.netExVat")} value={formatSar(report.net_sales_ex_vat_halalas)} />
         <Headline label={t("fin.report.vat")} value={formatSar(vat)} />

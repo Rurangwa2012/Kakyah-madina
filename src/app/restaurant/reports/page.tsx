@@ -15,7 +15,7 @@ import type { DailySummary, Expense, StockMovement, StudentOrder } from "@/types
 
 export default function ReportsPage() {
   return (
-    <ProtectedPage allow={["owner"]}>
+    <ProtectedPage allow={["owner"]} need="finance.reports">
       <Reports />
     </ProtectedPage>
   );

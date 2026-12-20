@@ -1,5 +1,6 @@
 "use client";
 
+import { businessName } from "@/utils/businessName";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { WorkspacePage } from "@/components/WorkspaceGate";
 import { Button, Card, PageHeader } from "@/components/ui";
@@ -162,7 +163,7 @@ function CreateEmployee({
   onCreated: (name: string) => void;
   onError: (message: string) => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [form, setForm] = useState({ name: "", email: "", password: "", target: "", role: "" });
   const [busy, setBusy] = useState(false);
   const target = form.target || businesses[0]?.id || (allowGroup ? GROUP : "");
@@ -220,7 +221,7 @@ function CreateEmployee({
           <select id="emp-business" value={target} onChange={(e) => setForm({ ...form, target: e.target.value, role: "" })}>
             {businesses.map((b) => (
               <option key={b.id} value={b.id}>
-                {b.name}
+                {businessName(b, locale)}
               </option>
             ))}
             {allowGroup ? <option value={GROUP}>{t("grp.emp.groupLevel")}</option> : null}

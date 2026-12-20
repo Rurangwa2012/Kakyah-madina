@@ -8,6 +8,8 @@ export interface Business {
   id: string;
   code: string;
   name: string;
+  name_ar: string | null;
+  name_ms: string | null;
   description: string;
   business_type: BusinessType;
   legal_entity_id: string | null;
@@ -187,6 +189,12 @@ export async function createEmployee(input: {
   const body = (await response.json().catch(() => ({}))) as { id?: string; error?: string };
   if (!response.ok || !body.id) throw new Error(body.error ?? "Could not create the employee.");
   return { id: body.id };
+}
+
+/** Arabic and Malay names of a business, as configured by the owner. Empty clears a name. */
+export async function saveBusinessNames(id: string, nameAr: string, nameMs: string): Promise<void> {
+  const { error } = await getSupabase().rpc("admin_set_business_names", { p_id: id, p_name_ar: nameAr, p_name_ms: nameMs });
+  throwIfError(error);
 }
 
 export async function saveBusiness(input: {

@@ -8,6 +8,9 @@ export interface BusinessAccess {
   id: string;
   code: string;
   name: string;
+  /** Owner-configured translations of the name (Phase 3A); empty when not set. */
+  name_ar?: string | null;
+  name_ms?: string | null;
   business_type: BusinessType;
   active: boolean;
   permissions: string[];

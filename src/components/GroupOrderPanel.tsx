@@ -3,7 +3,7 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Button, Card } from "@/components/ui";
 import { RefundForm, RefundList, reservedRefunds } from "@/components/RefundPanel";
-import { useAuth } from "@/hooks/useAuth";
+import { useAccess } from "@/hooks/useAccess";
 import { useI18n } from "@/i18n/I18nProvider";
 import { cancelGroupOrder, completeGroupOrder, listGroupPayments, recordGroupPayment } from "@/services/orders";
 import { formatDateTime } from "@/utils/date";
@@ -20,7 +20,7 @@ export function GroupOrderPanel({
   refunds: Refund[];
   onClose: () => void;
 }) {
-  const { profile } = useAuth();
+  const { can } = useAccess();
   const { t } = useI18n();
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [amount, setAmount] = useState((order.balance_halalas / 100).toFixed(2));
@@ -33,7 +33,7 @@ export function GroupOrderPanel({
   const key = useRef(crypto.randomUUID());
   const orderRefunds = refunds.filter((row) => row.group_order_id === order.id);
   const refundable = Math.max(order.paid_halalas - reservedRefunds(orderRefunds, () => true), 0);
-  const canCancel = order.status === "pending" && (order.paid_halalas === 0 || profile?.role === "owner");
+  const canCancel = order.status === "pending" && (order.paid_halalas === 0 || can("restaurant", "restaurant.refund.approve"));
 
   const loadPayments = useCallback(() => {
     void listGroupPayments(order.id).then(setPayments);

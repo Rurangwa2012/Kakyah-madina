@@ -64,7 +64,11 @@ beforeAll(async () => {
   cashier = await signedIn("cashier@kakyah.test");
 
   groupOwner = await member("group-owner", []);
-  const { error } = await admin.rpc("bootstrap_group_owner", { p_email: `group-owner-${run}@kakyah.test` });
+  const { error } = await admin.rpc("bootstrap_group_owner", {
+    // Each run adds a synthetic owner to the local database; adding another is deliberate here.
+    p_email: `group-owner-${run}@kakyah.test`,
+    p_allow_additional: true,
+  });
   if (error) throw error;
   laundry = await member("laundry", [["KY-LAUNDRY", "laundry_manager"]]);
   catering = await member("catering", [["KY-CATERING", "catering_employee"]]);
@@ -72,7 +76,7 @@ beforeAll(async () => {
     ["KY-RESTAURANT", "restaurant_cashier"],
     ["KY-LAUNDRY", "laundry_receptionist"],
   ]);
-  investor = await member("investor", [[null, "investor"]]);
+  investor = await member("investor", [["KY-RESTAURANT", "investor"]]); // Phase 3A: per business
 });
 
 describe("Phase 2: one login, workspaces from memberships", () => {
@@ -86,7 +90,14 @@ describe("Phase 2: one login, workspaces from memberships", () => {
   it("2. cashier signs in with restaurant selling only", async () => {
     const a = await access(cashier);
     expect(codes(a)).toEqual(["KY-RESTAURANT"]);
-    expect(a.businesses[0].permissions.sort()).toEqual(["business.access", "restaurant.sell"]);
+    // Phase 3A split refunds and shift closing out of selling; the cashier keeps exactly those powers.
+    expect(a.businesses[0].permissions.sort()).toEqual([
+      "business.access",
+      "restaurant.refund.payout",
+      "restaurant.refund.request",
+      "restaurant.sell",
+      "restaurant.shift.close",
+    ]);
   });
 
   it("3. one session works in two businesses without signing in again", async () => {

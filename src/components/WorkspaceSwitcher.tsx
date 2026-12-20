@@ -1,5 +1,6 @@
 "use client";
 
+import { businessName } from "@/utils/businessName";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useAccess } from "@/hooks/useAccess";
@@ -11,7 +12,7 @@ import { WorkspaceIcon } from "@/components/WorkspaceIcon";
 /** Shows the current workspace and business; switches to any other authorised one without signing in again. */
 export function WorkspaceSwitcher({ current }: { current: WorkspaceId }) {
   const { access, workspaces, business } = useAccess();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -32,7 +33,7 @@ export function WorkspaceSwitcher({ current }: { current: WorkspaceId }) {
 
   const subtitle = (w: WorkspaceId) =>
     w === "restaurant" || w === "catering" || w === "laundry"
-      ? (business(w)?.name ?? "")
+      ? businessName(business(w), locale)
       : t(`grp.workspace.${w}Hint`);
 
   return (

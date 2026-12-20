@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { ProtectedPage } from "@/components/ProtectedPage";
 import { Button, Card, EmptyState, PageHeader } from "@/components/ui";
+import { useAccess } from "@/hooks/useAccess";
 import { useAuth } from "@/hooks/useAuth";
 import {
   applyStockChange,
@@ -26,6 +27,7 @@ export default function InventoryPage() {
 
 function InventoryView() {
   const { profile } = useAuth();
+  const { can } = useAccess();
   const { t } = useI18n();
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [history, setHistory] = useState<StockMovement[]>([]);
@@ -54,7 +56,7 @@ function InventoryView() {
 
   async function createItem(event: FormEvent) {
     event.preventDefault();
-    if (!profile || profile.role !== "owner") return;
+    if (!profile || !can("restaurant", "restaurant.inventory.manage")) return;
     await saveInventoryItem(newItem, profile);
     setNewItem({ name: "", unit: "kg", quantity: 0, min_stock: 5 });
   }
@@ -205,7 +207,7 @@ function InventoryView() {
           </div>
         </Card>
       </div>
-      {profile?.role === "owner" ? (
+      {can("restaurant", "restaurant.inventory.manage") ? (
         <Card className="mt-4">
           <h3 className="font-display text-2xl">{t("inventory.addItem")}</h3>
           <form onSubmit={createItem} className="mt-3 grid gap-3 md:grid-cols-4">

@@ -1,5 +1,6 @@
 "use client";
 
+import { businessName } from "@/utils/businessName";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { WorkspacePage } from "@/components/WorkspaceGate";
 import { Button, Card, PageHeader } from "@/components/ui";
@@ -12,6 +13,7 @@ import {
   listLegalEntities,
   saveBranch,
   saveBusiness,
+  saveBusinessNames,
   type Branch,
   type Business,
   type LegalEntity,
@@ -30,7 +32,7 @@ export default function BusinessesPage() {
 }
 
 function Businesses() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { canGroup, refresh } = useAccess();
   const group = canGroup("group.businesses");
   const [businesses, setBusinesses] = useState<Business[]>([]);
@@ -79,7 +81,7 @@ function Businesses() {
                     )}
                   >
                     <span className="min-w-0">
-                      <span className="block truncate text-sm font-semibold">{b.name}</span>
+                      <span className="block truncate text-sm font-semibold">{businessName(b, locale)}</span>
                       <span className="block font-mono text-xs text-[var(--muted)]">{b.code}</span>
                     </span>
                     <StatusBadge active={b.active} />
@@ -124,6 +126,8 @@ function BusinessForm({
   const { t } = useI18n();
   const [form, setForm] = useState({
     name: business.name,
+    name_ar: business.name_ar ?? "",
+    name_ms: business.name_ms ?? "",
     description: business.description,
     contact_phone: business.contact_phone ?? "",
     contact_email: business.contact_email ?? "",
@@ -149,6 +153,7 @@ function BusinessForm({
         operating_hours: form.hours ? { summary: form.hours } : {},
         active: form.active,
       });
+      await saveBusinessNames(business.id, form.name_ar, form.name_ms);
       onSaved();
     } catch (err) {
       onError(errorText(err));
@@ -168,6 +173,14 @@ function BusinessForm({
           <input id="biz-name" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
         </div>
         <div>
+          <label htmlFor="biz-name-ar">{t("grp.biz.nameAr")}</label>
+          <input id="biz-name-ar" dir="rtl" lang="ar" maxLength={160} value={form.name_ar} onChange={(e) => setForm({ ...form, name_ar: e.target.value })} />
+        </div>
+        <div>
+          <label htmlFor="biz-name-ms">{t("grp.biz.nameMs")}</label>
+          <input id="biz-name-ms" lang="ms" maxLength={160} value={form.name_ms} onChange={(e) => setForm({ ...form, name_ms: e.target.value })} />
+        </div>
+        <div className="md:col-span-2">
           <label htmlFor="biz-entity">{t("grp.biz.legalEntity")}</label>
           <select
             id="biz-entity"

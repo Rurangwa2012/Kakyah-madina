@@ -62,7 +62,8 @@ select public.service_grant_membership(tests.u(3), 'KY-RESTAURANT', 'restaurant_
 select public.service_grant_membership(tests.u(4), 'KY-LAUNDRY', 'laundry_manager');
 select public.service_grant_membership(tests.u(5), 'KY-CATERING', 'catering_employee');
 select public.service_grant_membership(tests.u(6), null, 'group_accountant');
-select public.service_grant_membership(tests.u(7), null, 'investor');
+-- Phase 3A: investors are per business (restricted to the business they are given).
+select public.service_grant_membership(tests.u(7), 'KY-RESTAURANT', 'investor');
 select public.service_grant_membership(tests.u(8), 'KY-RESTAURANT', 'restaurant_cashier');
 select public.service_grant_membership(tests.u(8), 'KY-LAUNDRY', 'laundry_manager');
 select public.service_grant_membership(tests.u(9), 'KY-RESTAURANT', 'restaurant_cashier');
@@ -120,7 +121,8 @@ reset role;
 select is((select count(*)::int from public.business_memberships where user_id = tests.u(3) and active), 1,
   'I14 the cashier still has exactly one membership');
 select is((select count(*)::int from public.role_permissions rp join public.roles r on r.id = rp.role_id
-           where r.code = 'restaurant_cashier'), 2, 'I15 cashier role permissions unchanged');
+           where r.code = 'restaurant_cashier'), 5, 'I15 cashier role permissions unchanged');
+-- (Phase 3A: 5 = access, sell + refund request, refund payout and shift close split out of selling.)
 
 -- ================================================================ laundry-only user
 select tests.as_user(tests.u(4));

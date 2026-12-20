@@ -1,5 +1,7 @@
 "use client";
 
+import { FigureStatus } from "@/components/FigureStatus";
+import { businessName } from "@/utils/businessName";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -83,10 +85,10 @@ export default function WorkspaceHomePage() {
 
 function WorkspaceCard({ workspace }: { workspace: WorkspaceId }) {
   const { access, business, can } = useAccess();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const name =
     workspace === "restaurant" || workspace === "catering" || workspace === "laundry"
-      ? (business(workspace)?.name ?? "")
+      ? businessName(business(workspace), locale)
       : t(`grp.workspace.${workspace}Hint`);
   return (
     <Link
@@ -140,6 +142,9 @@ function RestaurantToday() {
   if (!report) return <p className="text-[var(--muted)]">{t("loading")}</p>;
   return (
     <dl className="grid grid-cols-2 gap-3">
+      <div className="col-span-2">
+        <FigureStatus />
+      </div>
       <div>
         <dt className="text-xs text-[var(--muted)]">{t("grp.home.todayNet")}</dt>
         <dd className="font-display text-lg tabular-nums">{formatSar(report.net_sales_ex_vat_halalas)}</dd>

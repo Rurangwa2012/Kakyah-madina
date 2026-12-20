@@ -48,6 +48,16 @@ Last updated: 2026-12-19 (Phase 2, branch `erp/phase-2-central-administration`).
 | No password recovery | Forgot-password (same answer whether the email exists or not) and `/reset-password` (10+ characters, signs out everywhere afterwards) | browser "password reset" |
 | Administrators without MFA | Optional group rule "require MFA for administration": sensitive permissions then need an aal2 session | pgTAP S1–S3 |
 
+## Fixed in Phase 3A
+
+| Issue | Fix | Proven by |
+| --- | --- | --- |
+| `restaurant.admin` bundled menu, refunds, stock, shifts and finance | 7 specific restaurant permissions and 10 finance permissions checked by functions and RLS | pgTAP 004 H1–H22, F1–F6; browser "cashier sees no menu, dashboard…" |
+| Group ownership could be given through the app by a group administrator holding all permissions; last owner removable | Protected roles; service-only grant refusing a second owner by default; last-owner triggers; activity log entry | pgTAP 004 G1–G12 |
+| Investor and business accountant were group-wide | Per-business roles; investor appointment needs `finance.investor.manage` | pgTAP 004 D3, I8–I11 |
+| Tests could be pointed at a production database by mistake | `deployment_environment` marker; suites refuse anything but local/staging; production refuses synthetic accounts | pgTAP 004 E1–E4; integration setup |
+| Hard-coded production URL in `.env.example` | Placeholder | review |
+
 ## Remaining
 
 | Issue | Planned | Notes |
@@ -56,7 +66,6 @@ Last updated: 2026-12-19 (Phase 2, branch `erp/phase-2-central-administration`).
 | Refund approval limit for the Restaurant Manager role | Owner decision | Until then managers cannot approve refunds |
 | Next.js 16 major upgrade | Separate reviewed change | Not needed for the advisory any more; Next.js 15.5.x is supported |
 | Page frames render before the client redirect | Phase 7 (server-side route guard) | No data is served without permission |
-| Group-owner grant is not in the activity log | Phase 3 | Done by a manual script; run it once, deliberately |
 | Owner MFA is optional until the owner enables it | Owner action | Enrol in Settings, sign in with the code, then tick "Require MFA" |
 | Service-role key was inside the uploaded ZIP | Owner action | Rotate in Supabase, update Vercel |
 | Supabase "Allow new users to sign up" | Owner action | Turn off; 1A makes sign-ups harmless either way |

@@ -1,6 +1,6 @@
-# Authorization model (Phase 2)
+# Authorization model (Phase 2, hardened in Phase 3A)
 
-Last updated: 2026-12-19 (branch `erp/phase-2-central-administration`).
+Last updated: 2026-12-20 (branch `erp/phase-3-central-finance`, Phase 3A).
 
 ## Principles
 
@@ -35,39 +35,62 @@ group_settings (one row)   rate_limits (server routes only)
 - Role scope must match: a group role has no business type; a business role is only assignable in a
   business of its type; a business role cannot hold a group permission.
 
-## Permissions (21)
+## Permissions (36)
 
 | Code | Scope | Sensitive (needs MFA when admin MFA is required) |
 | --- | --- | --- |
 | `group.businesses`, `group.users`, `group.roles`, `group.security` | group | yes |
 | `group.audit`, `finance.consolidated` | group | no |
 | `business.users`, `business.settings`, `restaurant.admin` | business | yes |
-| `business.access`, `business.audit`, `finance.reports`, `finance.summary` | business | no |
+| `business.access`, `business.audit` | business | no |
 | `restaurant.sell`, `restaurant.inventory`, `restaurant.kitchen` | business | no |
+| `restaurant.menu`, `restaurant.refund.request`, `restaurant.refund.payout`, `restaurant.inventory.manage`, `restaurant.shift.close` (3A) | business | no |
+| `restaurant.refund.approve`, `restaurant.shift.review` (3A) | business | yes |
+| `finance.summary`, `finance.reports`, `finance.expense.record`, `finance.payment.reconcile` | business | no |
+| `finance.expense.approve`, `finance.journal.post`, `finance.adjustment.approve`, `finance.period.close`, `finance.investor.manage`, `finance.distribution.approve` (3A) | business | yes |
 | `catering.manage`, `catering.operate`, `laundry.manage`, `laundry.reception`, `laundry.operate` | business | no |
 
 A group-wide membership applies its business permissions in every active business.
+`restaurant.admin` remains for purchases, suppliers, settings and other owner screens not yet split.
+
+### What each Phase 3A restaurant permission controls
+
+| Permission | Database checks |
+| --- | --- |
+| `restaurant.menu` | menu, recipes, recipe ingredients (RLS); menu images (storage) |
+| `restaurant.refund.request` | `create_refund`, `create_group_refund` |
+| `restaurant.refund.approve` | `approve_refund`, `reject_refund`, cancelling a paid group order, auto-approval on request |
+| `restaurant.refund.payout` | `confirm_refund_settlement` (cash from the caller's open shift) |
+| `restaurant.inventory.manage` | creating and editing stock items (RLS) |
+| `restaurant.shift.close` | `close_shift` |
+| `restaurant.shift.review` | `review_shift`; reading other people's shifts |
+| `finance.expense.record` | `record_expense`; reading expenses |
+| `finance.payment.reconcile` | `record_settlement_report`, `electronic_reconciliation`; reading settlement reports |
+| `finance.reports` | `restaurant_financial_report`, `finance_business_report`; dashboard and reports screens |
 
 ## Role and permission matrix
 
 | Role | Scope | Permissions |
 | --- | --- | --- |
-| Super Admin, Group Owner | group | all 21 (locked) |
-| Accountant (group) | group | finance.consolidated, finance.reports, finance.summary |
+| Super Admin, Group Owner | group | all 36 (locked; protected — cannot be granted or revoked from the app) |
+| Accountant (group) | group | finance.consolidated, reports, summary, expense.record, journal.post, payment.reconcile |
 | Auditor | group | group.audit, business.audit, finance.consolidated, finance.reports, finance.summary |
 | Authorized Financial Reviewer | group | finance.consolidated, finance.reports, finance.summary |
-| Investor (restricted) | group | finance.summary only (totals, no transactions) |
-| Restaurant Owner (backfilled owners) | restaurant | access, users, settings, audit, finance.reports/summary, sell, inventory, kitchen, admin |
-| Restaurant Manager | restaurant | access, sell, inventory, kitchen. **No admin: refunds still need the owner until the manager refund limit is confirmed** |
-| Cashier | restaurant | access, sell |
+| Investor (restricted) | **business** (3A) | finance.summary only, for the business it is granted in |
+| Accountant (business) | **business, any type** (3A) | finance.reports, summary, expense.record, journal.post, payment.reconcile |
+| Restaurant Owner | restaurant | access, users, settings, audit, admin, sell, inventory, kitchen, the 7 restaurant permissions, finance.reports, summary, expense.record, expense.approve, payment.reconcile |
+| Restaurant Manager | restaurant | access, sell, inventory, kitchen, refund.request, refund.payout, shift.close. **No approval: manager refund limit is 0 SAR until the owner sets one** |
+| Cashier | restaurant | access, sell, refund.request, refund.payout, shift.close |
 | Chef | restaurant | access, kitchen, inventory |
 | Kitchen Employee | restaurant | access, kitchen |
-| Accountant (restaurant) | restaurant | finance.reports, finance.summary |
 | Catering Manager | catering | access, catering.manage, catering.operate |
 | Catering Employee, Production Employee | catering | access, catering.operate |
 | Laundry Manager | laundry | access, laundry.manage, laundry.reception, laundry.operate |
 | Laundry Receptionist | laundry | access, laundry.reception |
 | Laundry Worker | laundry | access, laundry.operate |
+
+No role except Group Owner/Super Admin holds `finance.adjustment.approve`, `finance.period.close`,
+`finance.investor.manage` or `finance.distribution.approve`; the owner grants them deliberately.
 
 Old helpers keep working on top of this: `is_staff()` = `restaurant.sell`, `is_owner()` =
 `restaurant.admin` in the restaurant, so every Phase 1A/1B function and policy is unchanged in meaning.
@@ -81,7 +104,11 @@ Old helpers keep working on top of this: `is_staff()` = `restaurant.sell`, `is_o
   business that person belongs to. The last holder of `group.users`, and of `business.users` in a
   business, cannot be removed or deactivated.
 - Group ownership is granted only by `scripts/db/grant-group-owner.sql` (service role), after the owner
-  confirms the email. The migration grants nobody group-wide access.
+  confirms the email. The migration grants nobody group-wide access. Since 3A: Group Owner and Super
+  Admin are protected roles (never granted or revoked through the app); a second group owner needs
+  `p_allow_additional => true`; every grant is in the activity log (`GROUP_OWNER_GRANTED`); the last
+  active group owner cannot be revoked, deactivated or deleted (database triggers).
+- Appointing an investor needs `finance.investor.manage` in that business (3A).
 - Editing role permissions needs `group.roles`, holding each permission through a group membership;
   Super Admin and Group Owner are locked.
 - Enabling "require MFA for administration" needs an MFA (aal2) session.

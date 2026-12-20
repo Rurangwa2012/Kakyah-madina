@@ -148,7 +148,71 @@ hash-identical). New columns are filled by **column defaults** (no row updates, 
   `profiles.role` policies: they cannot separate businesses.
 - Last resort: restore the backup from step 0 (discards later sales; owner decides).
 
-## Phase 3 and later
+## Phase 3A production proposal (requires the owner's explicit approval)
 
-To be written per phase. Phase 3 will add the ledger with a backfill and reconciliation plan
-(see the Phase 0 assessment).
+Migration: `202612220001_phase3a_permission_hardening.sql`. Not applied anywhere except local
+databases. Additive: no table, column or business row is removed or rewritten.
+
+### What changes in existing data
+
+| Table | Change | Business records affected |
+| --- | --- | --- |
+| `permissions` | 15 rows added | none |
+| `role_permissions` | 52 rows added (new permissions for the built-in roles; nothing removed) | none |
+| `roles` | `investor` and `business_accountant` become per-business roles of any business type — **only if nobody holds them yet** (otherwise left unchanged and reported) | none |
+| `businesses` | nullable `name_ar`, `name_ms` added, left empty | none |
+| new `deployment_environment` | one row, `production` by default | none |
+| triggers | last-group-owner guards; synthetic-account guard (production only, on insert or email change) | none; existing profiles are not re-checked |
+| functions | refund, shift, expense, settlement, report functions check the specific permission; restaurant owners hold all of them, so existing owners see no difference | none |
+
+Proven locally with synthetic data (`ALLOW_CHANGED=permissions,roles,role_permissions
+scripts/db/test-migration-preserves-data.sh supabase/migrations/202612220001_phase3a_permission_hardening.sql`):
+25 tables compared row by row; every business table identical; `permissions` +15, `role_permissions`
++52 (no row missing), `roles` 2 rows altered (the two role scopes above, printed in full); order
+numbers `S-0001..S-0002`, order total 5,500 halalas, payments in 5,500 / out 0, refunds 500,
+expenses 3,000, group orders 12,000, counters unchanged, payment and order id checksums identical.
+
+### Exact before-and-after checks (production run)
+
+1. **Before** (read-only), save the output: the final query of `scripts/db/verify-phase3a.sql`
+   (row counts and halala totals of orders, payments, refunds, expenses, group orders, daily
+   summaries, shifts, inventory, receipts, profiles, memberships) plus:
+   ```sql
+   select min(order_number), max(order_number), count(*), md5(string_agg(id::text, ',' order by id)) from public.orders;
+   select count(*), md5(string_agg(id::text, ',' order by id)) from public.payments;
+   select id, value from public.counters order by id;
+   select r.code, count(*) from public.business_memberships m join public.roles r on r.id = m.role_id where m.active group by 1 order by 1;
+   ```
+2. Apply the migration in one transaction (`psql -1 -v ON_ERROR_STOP=1 -f ...`).
+3. **After**: run `scripts/db/verify-phase3a.sql` (every check `ok = true`; environment must say
+   `production`) and repeat the step 1 queries. Row counts, halala totals, order number range, id
+   checksums, counters and active memberships per role must be identical.
+4. Smoke check without test transactions: sign in as a restaurant owner and confirm the dashboard,
+   reports, shift review and menu screens open; sign in as a cashier and confirm the POS opens.
+
+### Steps
+
+1. Owner approval of Phase 3A, and the Phase 2 migration already applied (3A depends on it).
+2. Backup; read-only schema comparison against the local schema at this commit.
+3. Staging: restore the schema, run `psql -v kind=staging -f scripts/db/mark-environment.sql`, apply,
+   run the full test suites against staging (they refuse to run unless the database says staging).
+4. Production: before-checks, migration, after-checks (above), in a quiet hour with the owner present.
+5. Deploy the Phase 3A app afterwards. The Phase 2 app keeps working against the 3A database for
+   existing roles (tested: see TESTING.md), so the order is migration first, then app.
+6. Owner sets translated business names in Administration → Businesses (optional).
+
+### Rollback and recovery
+
+- App: redeploy the Phase 2 build; it works with the 3A database.
+- Database: the migration only adds rows, columns, functions and triggers; nothing needs to be
+  restored from it. If a role lacks a permission it needs, the fix is to **grant that permission to
+  the role** (Administration → Roles, or a reviewed SQL insert into `role_permissions`), never to
+  remove a permission check or reopen an older, broader policy.
+- Full restore from the backup only if the after-checks show any business figure changed (they
+  cannot by construction, and did not in the local test), and only with the owner's approval.
+
+## Phase 3B and later
+
+To be written per phase. The ledger is added beside the operational tables; the historical
+migration strategy (cutoff, opening balances, dry runs, reconciliation reports, owner and accountant
+approval before any production backfill) is in `ACCOUNTING.md` §9.

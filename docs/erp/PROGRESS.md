@@ -9,8 +9,11 @@ Update this file at the end of every work session.
 | 0 Assessment | Done 2026-12-19 | Owner approved architecture and roadmap |
 | 1A Critical security | Done on branch `erp/phase-1-security` 2026-12-19, provisionally approved | Not merged, not deployed, no production migration |
 | 1B Financial integrity | Done on branch `erp/phase-1b-financial-integrity` 2026-12-19, provisionally approved | Built on 1A; not merged, not deployed, no production migration |
-| 2 Central administration | Done on branch `erp/phase-2-central-administration` 2026-12-19, **awaiting owner review** | Built on 1B; local only; not merged, not deployed, no production migration |
-| 3–8 | Not started | Phase 3 (ledger) only after the owner approves Phase 2 |
+| 2 Central administration | Done on branch `erp/phase-2-central-administration` 2026-12-19, provisionally approved 2026-12-20 | Built on 1B; local only; not merged, not deployed, no production migration |
+| 3A Pre-finance hardening + accounting design | Done on branch `erp/phase-3-central-finance` 2026-12-20, **awaiting owner approval of the design** | Built on 2c8d11d; local only; not merged, not deployed, no production migration |
+| 3B Ledger, posting, expenses, cash | Not started | Only after the owner approves the 3A design |
+| 3C Dashboard, reports, dry runs | Not started | |
+| 4–8 | Not started | |
 
 ## Phase 1A — what was done
 
@@ -127,6 +130,60 @@ Hala report format, accountant, investors, manager refund limit, staff roles).
 - Vercel preview with a staging Supabase project was not available: everything was verified locally.
 - Granting group ownership is not written to the activity log (it is a manual service script).
 
-## Next: Phase 3 (only after the owner approves Phase 2)
+## Phase 3A — what was done (2026-12-20)
 
-Central finance ledger (see `CLAUDE.md`).
+Migration `202612220001_phase3a_permission_hardening.sql` (additive; no business record changed —
+`scripts/db/test-migration-preserves-data.sh`, 25 tables, identifiers and halala totals identical).
+
+1. **Specific restaurant permissions**: `restaurant.menu`, `.refund.request`, `.refund.approve`,
+   `.refund.payout`, `.inventory.manage`, `.shift.close`, `.shift.review`. Functions and policies check
+   them (approve/reject refund, cancel a paid group order, confirm payout, close/review shift, menu,
+   recipes, menu images, stock items). Restaurant owners keep every power they had; cashiers and
+   managers keep request, payout and shift close; managers still cannot approve (limit 0 SAR).
+2. **Delegation within scope**: unchanged rule "grant only what you hold" now also covers the new
+   permissions; appointing an investor needs `finance.investor.manage`.
+3. **Group ownership**: Group Owner and Super Admin are protected roles — not grantable or revocable
+   from the app. `bootstrap_group_owner` refuses a second owner unless `p_allow_additional => true`,
+   and writes `GROUP_OWNER_GRANTED` to the activity log. Triggers refuse removing, deactivating or
+   deleting the last group owner.
+4. **Ten finance permissions** (`finance.summary`, `.reports`, `.expense.record`, `.expense.approve`,
+   `.journal.post`, `.adjustment.approve`, `.payment.reconcile`, `.period.close`, `.investor.manage`,
+   `.distribution.approve`); approvals, journals, period close and investor powers are sensitive.
+   Expenses need `finance.expense.record`; settlement reports and electronic reconciliation need
+   `finance.payment.reconcile`; the restaurant financial report needs `finance.reports`.
+5. **Isolation**: investor and business accountant are per-business roles (no automatic group-wide
+   view); tests prove a laundry accountant reads nothing of the restaurant through tables, functions,
+   reports or receipts storage.
+6–7. **Terms and labels**: "Sales after discounts (incl. VAT)", "Net sales (excl. VAT, after refunds)",
+   "Preliminary operational estimate"; a Preliminary/Reconciled badge on financial figures (all
+   Preliminary until Phase 3 periods are closed). Glossary: `ACCOUNTING.md` §2.
+8. **Translated business names**: `businesses.name_ar`, `name_ms`, set in Administration → Businesses;
+   screens show the name in the current language, falling back to the registered name. None invented.
+9. **Synthetic data separation**: `deployment_environment` marker (default `production`; the local
+   seed sets `local`; `scripts/db/mark-environment.sql` sets `staging`). Production refuses synthetic
+   test accounts (`.test`, `.example`, `.invalid`). Integration and browser suites refuse to run unless
+   the database says local or staging.
+10. **Environment indicator**: banner on every screen for local/staging builds, and a warning when
+   the app and database disagree (`NEXT_PUBLIC_APP_ENV`).
+11. **Tests**: all 301 earlier checks pass (four expectations updated on purpose: the cashier's
+   permission list, the investor granted per business, the count of restaurant-owner powers, the test
+   group owners now added with `p_allow_additional`). New: pgTAP 66, browser 3, unit 4 + 8.
+12. **Before/after migration checks**: `MIGRATIONS.md` → Phase 3A.
+
+Design documents for approval: `ACCOUNTING.md`, `CHART_OF_ACCOUNTS.md`,
+`FINANCIAL_POSTING_RULES.md`, `RECONCILIATION.md`.
+
+## Known limitations after Phase 3A
+
+- `record_expense` still also requires restaurant selling access (drawer expenses); accountants
+  record expenses through the Phase 3B finance functions.
+- Purchases and supplier payments still use `restaurant.admin`; they move to finance permissions with
+  the posting rules in 3B.
+- Branch-level restriction is still not enforced.
+- The environment marker defaults to `production`; a staging database must be marked with
+  `scripts/db/mark-environment.sql` before tests run against it.
+
+## Next: Phase 3B (only after the owner approves the 3A design)
+
+Ledger tables, posting service and outbox, expense approvals, daily cash closing
+(`ACCOUNTING.md` §12 lists the decisions needed first).

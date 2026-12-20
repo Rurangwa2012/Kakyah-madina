@@ -30,8 +30,9 @@ Never rebuild from scratch; extend what exists.
 
 0 Assessment (done) · 1A Critical security (done, provisionally approved) · 1B Financial
 integrity (done, provisionally approved) · 2 Central administration: businesses, memberships,
-workspaces (done on branch `erp/phase-2-central-administration`, awaiting approval) · 3 Central
-finance ledger · 4 Restaurant operations and kitchen production · 5 Catering · 6 Laundry ·
+workspaces (done, provisionally approved) · 3A Pre-finance hardening and accounting design (done on
+branch `erp/phase-3-central-finance`, awaiting approval) · 3B Ledger, posting, expenses, cash ·
+3C Finance dashboard, reports, dry runs · 4 Restaurant operations and kitchen production · 5 Catering · 6 Laundry ·
 7 Integration and staging review · 8 Production release. Do not start a phase without the owner's
 explicit approval.
 
@@ -75,6 +76,27 @@ explicit approval.
 - New pages live under their workspace (`/restaurant/*`, `/catering`, `/laundry`, `/finance`,
   `/admin/*`) and use `WorkspacePage` / `RoleGate`; old paths redirect in `next.config.ts`.
 - New strings for group screens go in `src/i18n/group.ts` (en, ar, ms).
+- Phase 3A: check the specific permission, not `is_owner()`, in new code: `restaurant.menu`,
+  `restaurant.refund.request|approve|payout`, `restaurant.inventory.manage`, `restaurant.shift.close|review`,
+  and the ten `finance.*` permissions (matrix in `docs/erp/AUTHORIZATION.md`). In the UI use
+  `RoleGate need="..."`. Group Owner / Super Admin are protected roles: never grantable from the app;
+  the last group owner cannot be removed.
+- Business display names: `businessName(b, locale)` (`name_ar`, `name_ms` fall back to `name`).
+- `deployment_environment` says local/staging/production. Test suites refuse anything else than
+  local/staging; never mark a production database otherwise.
+
+## Accounting (Phase 3, design in `docs/erp/ACCOUNTING.md`)
+
+- Double-entry ledger per legal entity; business and branch are line dimensions. Debits = credits,
+  integer halalas, posted entries immutable; corrections only by reversal or adjusting entries.
+- Every money event posts through the shared posting service (outbox row in the same transaction,
+  idempotency key `source_type:source_id:event`); accounting failures never block a sale and are
+  listed as failed/blocked for retry.
+- Rules use mapping keys, not account codes (`docs/erp/FINANCIAL_POSTING_RULES.md`,
+  `docs/erp/CHART_OF_ACCOUNTS.md`). Never invent opening balances, costs, salaries, allocations,
+  investor terms, legal entities or VAT numbers. No ZATCA compliance claims.
+- Figures are "Preliminary" until their period is closed and reconciled
+  (`docs/erp/RECONCILIATION.md`); only then "Reconciled" / "Accounting profit".
 
 ## Financial rules (Phase 1B)
 

@@ -1,7 +1,8 @@
 # Testing
 
 All automated tests use a LOCAL Supabase stack and synthetic data. Integration and browser
-tests refuse to run against any host other than `127.0.0.1` / `localhost`.
+tests refuse to run against any host other than `127.0.0.1` / `localhost`, and (since Phase 3A)
+unless `app_environment()` says `local` or `staging` (the local seed marks the database `local`).
 
 ## One-time setup
 
@@ -19,11 +20,11 @@ Never put production keys in `.env.local` on a development machine used for test
 | Command | What it checks | Needs |
 | --- | --- | --- |
 | `npm run lint` / `npx tsc --noEmit` / `npm run build` | Static checks and production build | — |
-| `npm test` | Unit: VAT, halalas, receipt escaping and guards, Riyadh dates, translation completeness (also keys built from templates) | — |
-| `npm run test:db` | pgTAP `supabase/tests/database/*.test.sql`: Phase 1A 45 + Phase 1B 78 + Phase 2 75 checks | local Supabase |
+| `npm test` | Unit: VAT, halalas, receipt escaping and guards, Riyadh dates, translation completeness (also keys built from templates), environment indicator, translated names, independent recalculation of the posting-rule examples | — |
+| `npm run test:db` | pgTAP `supabase/tests/database/*.test.sql`: Phase 1A 45 + Phase 1B 78 + Phase 2 75 + Phase 3A 66 checks | local Supabase |
 | `npm run test:integration` | Real Auth/PostgREST/Storage + `/api/receipts` + `/api/employees` (18 Phase 1A + 12 Phase 1B + 18 Phase 2 tests) | local Supabase, app on `KAKYAH_TEST_APP_URL` for receipts |
-| `npm run test:e2e` | Chrome: `restaurant-smoke.mjs` (18 restaurant steps) then `group-smoke.mjs` (17 Phase 2 steps: login screens on 3 sizes and languages, switching, isolation by URL, admin screens, revoke, deactivate, password reset by email, phone/tablet) | local Supabase (mail catcher on), built app running, Chrome |
-| `npm run test:migration -- supabase/migrations/<file>.sql` | Loads synthetic data on the previous schema, hashes every row of every table, applies the migration, compares | local Supabase |
+| `npm run test:e2e` | Chrome: `restaurant-smoke.mjs` (18 restaurant steps) then `group-smoke.mjs` (17 Phase 2 steps: login screens on 3 sizes and languages, switching, isolation by URL, admin screens, revoke, deactivate, password reset by email, phone/tablet; + 3 Phase 3A steps: environment banner and Preliminary badge, translated business name, cashier kept out of menu/dashboard/reports/expenses/reconciliation) | local Supabase (mail catcher on), built app running, Chrome |
+| `npm run test:migration -- supabase/migrations/<file>.sql` | Loads synthetic data on the previous schema, records every row of every table, applies the migration; reports per table rows before/after/added/missing, business identifiers and halala totals. `ALLOW_CHANGED=a,b` lets named configuration tables gain rows (altered rows are printed) | local Supabase |
 
 Environment for integration / e2e:
 
@@ -138,3 +139,39 @@ The 24 required scenarios and where each is proven (A = database/API assertion, 
 
 Not tested automatically: MFA code entry in a browser, a Vercel preview with a staging Supabase
 project (not available), more than one restaurant business.
+
+### 2026-12-20 — Phase 3A (branch `erp/phase-3-central-finance`)
+
+Baseline on this branch at 2c8d11d before any change: 301 of 301 (pgTAP 198, integration 48,
+browser 18 + 17, unit 20). Final results on a freshly reset local database:
+
+| Suite | Before (2c8d11d) | After Phase 3A |
+| --- | --- | --- |
+| pgTAP | 198 of 198 | 264 of 264 (45 + 78 + 75 + 66) |
+| Integration | 48 of 48 | 48 of 48 |
+| Browser, restaurant | 18 of 18 | 18 of 18 |
+| Browser, group | 17 of 17 | 20 of 20 |
+| Unit | 20 of 20 | 32 of 32 |
+| Phase 2 app (2c8d11d build) against the Phase 3A database | — | 18 of 18 (restaurant browser test) |
+| Data preservation (`ALLOW_CHANGED=permissions,roles,role_permissions`) | — | PASS: 25 tables; business tables identical; +15 permissions, +52 role permissions, 2 role scopes changed |
+| `scripts/db/verify-phase3a.sql` | — | 9 of 9 ok |
+| Lint / types / build / `npm audit --omit=dev` | pass | pass / pass / pass / 0 |
+
+Total: 382 checks (301 earlier + 81 new), all executed and passing.
+
+Earlier assertions changed on purpose (each with a comment in the test):
+
+- pgTAP 003 I15: restaurant owner's permission count in the test business 2 → 5 (the split
+  permissions); setup grants the investor per business (investor is now a per-business role).
+- Integration phase2 #2: the cashier's permissions now list `restaurant.refund.request`,
+  `restaurant.refund.payout`, `restaurant.shift.close` beside `business.access` and `restaurant.sell`.
+- Integration and browser setup: the synthetic group owner is added with
+  `p_allow_additional => true` (a second owner is refused by default since 3A).
+
+Phase 3A checks (pgTAP 004): H1–H22 specific restaurant permissions; D1–D7 delegation within scope;
+G1–G12 group ownership and last owner; F1–F6 finance permissions; I1–I11 financial isolation
+(tables, functions, reports, receipts storage); N1–N4 translated names; E1–E4 environment marker
+and synthetic-account guard.
+
+Not tested automatically: a staging Supabase project and Vercel preview (not available), MFA code
+entry in a browser.

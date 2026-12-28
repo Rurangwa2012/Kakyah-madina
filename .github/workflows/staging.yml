@@ -81,9 +81,9 @@ jobs:
       - name: Apply migrations
         if: contains(env.ACTIONS, ' migrate ')
         run: |
-          set -o pipefail
-          npx supabase db push --remote="$STAGING_DB_URL" --include-all --yes 2>&1 | tee results/migrate.txt
-          psql "$STAGING_DB_URL" -v ON_ERROR_STOP=1 -f scripts/staging/mark-fresh-staging.sql | tee -a results/migrate.txt
+          fail() { echo "::error title=$1::$(tail -${3:-15} "$2" | sed -E 's#://[^@ ]*@#://***@#g' | tr '\n' ' ' | cut -c1-1800)"; exit 1; }
+          npx supabase db push --remote="$STAGING_DB_URL" --include-all --yes > results/migrate.txt 2>&1 || fail "Migrations" results/migrate.txt
+          psql "$STAGING_DB_URL" -v ON_ERROR_STOP=1 -f scripts/staging/mark-fresh-staging.sql >> results/migrate.txt 2>&1 || fail "Mark staging" results/migrate.txt
           m=$(psql "$STAGING_DB_URL" -At -c "select string_agg(version, ' ' order by version) from supabase_migrations.schema_migrations")
           echo "::notice title=Migrations on staging::$m"
           for v in 3b 3c; do
@@ -241,6 +241,12 @@ jobs:
             summarize "Browser $t (local build, staging data)" results/e2e-$t.txt 'passed, [0-9]+ failed'
             summarize "Browser $t (Vercel Preview)" results/preview-$t.txt 'passed, [0-9]+ failed'
           done
+          if [ "${{ steps.build.outcome }}" = "failure" ]; then
+            for f in static unit build; do [ -f results/$f.txt ] && err "Build step: $f" "$(tail -12 results/$f.txt | sed -E 's#://[^@ ]*@#://***@#g' | tr '\n' ' ' | cut -c1-1500)"; done
+          fi
+          if [ "${{ steps.pgtap.outcome }}" = "failure" ] && ! grep -q '^Files=' results/pgtap.txt 2>/dev/null; then
+            err "pgTAP did not run" "$(tail -10 results/pgtap.txt 2>/dev/null | sed -E 's#://[^@ ]*@#://***@#g' | tr '\n' ' ' | cut -c1-1500)"
+          fi
           [ -f results/pgtap.txt ] && grep -E '^Files=|^Result' results/pgtap.txt || true
           failed=""
           for s in "pgtap:${{ steps.pgtap.outcome }}" "integration:${{ steps.integration.outcome }}" "browser:${{ steps.browser.outcome }}" "backup:${{ steps.backup.outcome }}" "preview:${{ steps.preview.outcome }}"; do

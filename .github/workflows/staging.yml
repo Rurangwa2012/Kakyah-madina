@@ -73,12 +73,16 @@ jobs:
       - name: State of the staging database
         if: contains(env.ACTIONS, ' check ')
         run: |
+          if ! psql "$STAGING_DB_URL" -At -c "select 1" > results/connect.txt 2>&1; then
+            echo "::error title=Database connection::$(sed -E 's#://[^@ ]*@#://***@#g' results/connect.txt | tr '\n' ' ' | cut -c1-600)"; exit 1
+          fi
           m=$(psql "$STAGING_DB_URL" -At -c "select count(*) from supabase_migrations.schema_migrations" 2>/dev/null || echo "none")
           e=$(psql "$STAGING_DB_URL" -At -c "select kind from public.deployment_environment" 2>/dev/null || echo "no marker yet")
           s=$(psql "$STAGING_DB_URL" -At -c "select count(*) from public.orders" 2>/dev/null || echo "no orders table yet")
           echo "::notice title=Staging database::migrations applied: $m; environment marker: $e; orders: $s"
 
       - name: Apply migrations
+        id: migrate
         if: contains(env.ACTIONS, ' migrate ')
         run: |
           fail() { echo "::error title=$1::$(tail -${3:-15} "$2" | sed -E 's#://[^@ ]*@#://***@#g' | tr '\n' ' ' | cut -c1-1800)"; exit 1; }
@@ -249,7 +253,7 @@ jobs:
           fi
           [ -f results/pgtap.txt ] && grep -E '^Files=|^Result' results/pgtap.txt || true
           failed=""
-          for s in "pgtap:${{ steps.pgtap.outcome }}" "integration:${{ steps.integration.outcome }}" "browser:${{ steps.browser.outcome }}" "backup:${{ steps.backup.outcome }}" "preview:${{ steps.preview.outcome }}"; do
+          for s in "migrate:${{ steps.migrate.outcome }}" "pgtap:${{ steps.pgtap.outcome }}" "integration:${{ steps.integration.outcome }}" "browser:${{ steps.browser.outcome }}" "backup:${{ steps.backup.outcome }}" "preview:${{ steps.preview.outcome }}"; do
             [ "${s#*:}" = "failure" ] && failed="$failed ${s%%:*}"
           done
           if [ -n "$failed" ]; then err "Staging run" "failed:$failed"; exit 1; fi

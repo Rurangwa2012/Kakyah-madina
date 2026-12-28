@@ -49,14 +49,41 @@ Vercel → project → **Settings → Environment Variables**. For each row, edi
 Check that the **Production** values still point at the production project and that
 `NEXT_PUBLIC_APP_ENV` is `production` or unset for Production.
 
+## Step 3b — Let the automated tests open the protected preview (about 3 minutes)
+
+Vercel protects Preview deployments with Vercel Authentication (a visitor who is not signed in to Vercel
+is redirected, HTTP 302). Keep that protection, and give the test job a bypass instead:
+
+1. Vercel → project → **Settings → Deployment Protection → Protection Bypass for Automation** → **Add
+   secret** (let Vercel generate it).
+2. Copy it into GitHub → **Settings → Environments → staging → Add environment secret**, named
+   `VERCEL_AUTOMATION_BYPASS_SECRET`.
+
+The job sends it only to the preview's own address (never to Supabase) and never prints it.
+
 ## Step 4 — Tell Claude "staging is ready"
 
-Claude then (no keys involved):
-1. pushes tag `staging-check-1` → GitHub Actions proves the secrets are not production;
-2. pushes `staging-migrate-1` → applies every migration, marks the empty database `staging`, runs
-   `verify-phase3b.sql`;
-3. pushes `staging-test-1` → runs pgTAP, integration and browser suites against staging;
-4. redeploys the preview and checks the ERP through the staging URL.
+Claude then (no keys involved) pushes a branch `staging-run/all-N`, which starts the **Staging** workflow:
+1. **check**: proves the secrets are not production and that the database connection works;
+2. **migrate**: applies every migration, marks the empty database `staging`, runs `verify-phase3b.sql`
+   and `verify-phase3c.sql`;
+3. **test**: pgTAP, lint, types, unit, build, integration and the four browser suites against staging;
+4. **backup**: dumps staging, restores the dump into a throwaway Supabase on the runner, compares the row
+   count of every table and runs the verify scripts on the copy;
+5. **preview**: finds the Vercel Preview of the same commit, proves its code contains the staging
+   Supabase host and not the production one, and runs the four browser suites on it.
+
+Results appear as notices/errors on the job (connection strings are masked). Single steps:
+`staging-run/check-N`, `migrate-N`, `test-N`, `backup-N`, `preview-N`. The older tags
+`staging-check-*`, `staging-migrate-*`, `staging-test-*` still work where tag pushes are allowed.
+
+### If the job says "password authentication failed"
+
+`STAGING_DB_URL` must be the **Session pooler** URI of the staging project with the real database password
+in place of `[YOUR-PASSWORD]` (no square brackets). If the password contains `@ : / ? # [ ] %` or spaces,
+either URL-encode those characters (for example `@` → `%40`, `#` → `%23`) or reset the database password
+(staging project → **Database → Settings → Reset database password**) to one made of letters and digits
+only, then paste the URI again into the GitHub `staging` environment secret.
 
 ## What stops mistakes
 

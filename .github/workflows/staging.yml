@@ -197,6 +197,7 @@ jobs:
           CHROME_PATH: /usr/bin/google-chrome
           KAKYAH_TEST_MAIL_URL: none
           SCREENSHOT_DIR: preview-screenshots
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
         run: |
           set -o pipefail
           url=""
@@ -211,11 +212,12 @@ jobs:
           [ -z "$url" ] && { echo "::error title=Vercel Preview::no successful Preview deployment for $GITHUB_SHA after 20 minutes"; exit 1; }
           host=$(node -e 'console.log(new URL(process.argv[1]).hostname)' "$url")
           [ "$host" = "$KAKYAH_PRODUCTION_APP_HOST" ] && { echo "::error title=Vercel Preview::URL is the production site"; exit 1; }
-          code=$(curl -s -o results/preview-login.html -w '%{http_code}' "$url/login")
+          bypass=(); [ -n "$VERCEL_AUTOMATION_BYPASS_SECRET" ] && bypass=(-H "x-vercel-protection-bypass: $VERCEL_AUTOMATION_BYPASS_SECRET")
+          code=$(curl -s "${bypass[@]}" -o results/preview-login.html -w '%{http_code}' "$url/login")
           echo "preview $url status $code"
-          if [ "$code" != "200" ]; then echo "::error title=Vercel Preview::$url/login answered HTTP $code (Deployment Protection on? see STAGING.md)"; exit 1; fi
+          if [ "$code" != "200" ]; then echo "::error title=Vercel Preview::$url/login answered HTTP $code (Vercel Deployment Protection: add the VERCEL_AUTOMATION_BYPASS_SECRET staging secret, see STAGING.md)"; exit 1; fi
           staging_host=$(node -e 'console.log(new URL(process.argv[1]).hostname)' "$KAKYAH_TEST_SUPABASE_URL")
-          for js in $(grep -oE '/_next/static/[^"]+\.js' results/preview-login.html | sort -u); do curl -s "$url$js"; done > results/preview-js.txt
+          for js in $(grep -oE '/_next/static/[^"]+\.js' results/preview-login.html | sort -u); do curl -s "${bypass[@]}" "$url$js"; done > results/preview-js.txt
           if grep -q "$KAKYAH_PRODUCTION_SUPABASE_HOST" results/preview-js.txt; then echo "::error title=Vercel Preview::the preview's code contains the PRODUCTION Supabase host"; exit 1; fi
           if ! grep -q "$staging_host" results/preview-js.txt; then echo "::error title=Vercel Preview::the staging Supabase host was not found in the preview's code"; exit 1; fi
           rm -f results/preview-js.txt

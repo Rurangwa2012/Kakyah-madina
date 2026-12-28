@@ -7,6 +7,7 @@
 //   node tests/e2e/restaurant-smoke.mjs
 import { chromium } from "playwright-core";
 import { assertTestTarget } from "../shared/target-guard.mjs";
+import { withVercelBypass } from "../shared/vercel-bypass.mjs";
 import { createClient } from "@supabase/supabase-js";
 import { mkdirSync } from "node:fs";
 
@@ -61,7 +62,10 @@ await admin.from("shifts").update({ status: "closed", closed_at: Date.now() }).e
 const dish = `E2E Nasi ${Date.now().toString(36)}`;
 await admin.from("menu").insert({ name: dish, price_halalas: 2000, available: true, category: "Rice" });
 
-const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "/usr/bin/google-chrome", args: ["--no-sandbox"] });
+const browser = withVercelBypass(
+  await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "/usr/bin/google-chrome", args: ["--no-sandbox"] }),
+  app,
+);
 
 async function login(page, email) {
   await page.goto(`${app}/login`);

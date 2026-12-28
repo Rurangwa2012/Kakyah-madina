@@ -4,6 +4,7 @@
 // KY-CATERING for each run, so the restaurant ledger used by the other tests is not touched.
 import { chromium } from "playwright-core";
 import { assertTestTarget } from "../shared/target-guard.mjs";
+import { withVercelBypass } from "../shared/vercel-bypass.mjs";
 import { createClient } from "@supabase/supabase-js";
 import { mkdirSync } from "node:fs";
 
@@ -77,7 +78,10 @@ async function step(name, fn) {
     results.push(["FAIL", `${name}: ${err.message.split("\n")[0]}`]);
   }
 }
-const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "/usr/bin/google-chrome", args: ["--no-sandbox"] });
+const browser = withVercelBypass(
+  await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "/usr/bin/google-chrome", args: ["--no-sandbox"] }),
+  app,
+);
 const DESKTOP = { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 };
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true };
 async function context(options, lang = "en") {

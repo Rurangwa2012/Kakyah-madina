@@ -4,6 +4,7 @@
 // reads the local Supabase mail catcher (Mailpit, http://127.0.0.1:54324).
 import { chromium } from "playwright-core";
 import { assertTestTarget } from "../shared/target-guard.mjs";
+import { withVercelBypass } from "../shared/vercel-bypass.mjs";
 import { createClient } from "@supabase/supabase-js";
 import { mkdirSync } from "node:fs";
 
@@ -67,7 +68,10 @@ const resetUser = await member("reset", [["KY-LAUNDRY", "laundry_worker"]], { na
 const dish = `E2E Mandi ${run}`;
 await admin.from("menu").insert({ name: dish, price_halalas: 2500, available: true, category: "Rice" });
 
-const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "/usr/bin/google-chrome", args: ["--no-sandbox"] });
+const browser = withVercelBypass(
+  await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "/usr/bin/google-chrome", args: ["--no-sandbox"] }),
+  app,
+);
 const DESKTOP = { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 };
 const TABLET = { viewport: { width: 820, height: 1180 }, deviceScaleFactor: 2, hasTouch: true };
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true };

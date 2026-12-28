@@ -65,6 +65,15 @@ jobs:
           mkdir -p results
           echo "::notice title=Staging run::actions: $list"
 
+      - name: Tidy pasted secrets (leading/trailing spaces and line breaks)
+        run: |
+          for name in STAGING_DB_URL KAKYAH_TEST_SUPABASE_URL KAKYAH_TEST_ANON_KEY KAKYAH_TEST_SERVICE_KEY; do
+            value=$(printf '%s' "${!name}" | tr -d '\r' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' | sed -e '/^$/d')
+            [ "$(printf '%s\n' "$value" | wc -l)" -gt 1 ] && { echo "::error title=Secret $name::has more than one line"; exit 1; }
+            [ "$value" != "${!name}" ] && echo "::notice title=Secret $name::removed spaces or line breaks around the value"
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
       - name: Refuse anything that looks like production
         run: |
           if ! node scripts/staging/guard.mjs > results/guard.txt 2>&1; then

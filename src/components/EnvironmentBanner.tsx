@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { useI18n } from "@/i18n/I18nProvider";
 import { getSupabase } from "@/lib/supabase";
-import { blocksProductionData, buildEnvironment, environmentBanner, type AppEnvironment } from "@/lib/environment";
+import { environmentBlock, buildEnvironment, environmentBanner, type AppEnvironment } from "@/lib/environment";
 
 const STYLE = {
   local: "bg-sky-700 text-white",
@@ -32,12 +32,14 @@ export function EnvironmentBanner() {
   }, [firebaseUser]);
 
   const build = buildEnvironment();
-  if (blocksProductionData(build, database)) {
+  const block = environmentBlock(build, database);
+  if (block) {
+    const key = block === "production_data" ? "led.envBlock" : "led.envBlockTest";
     return (
-      <div role="alert" data-testid="environment-blocked" className="fixed inset-0 z-[100] flex items-center justify-center bg-red-800 p-6 text-center text-white">
+      <div role="alert" data-testid="environment-blocked" data-block={block} className="fixed inset-0 z-[100] flex items-center justify-center bg-red-800 p-6 text-center text-white">
         <div className="max-w-lg space-y-3">
-          <p className="font-display text-3xl">{t("led.envBlock.title")}</p>
-          <p>{t("led.envBlock.body")}</p>
+          <p className="font-display text-3xl">{t(`${key}.title`)}</p>
+          <p>{t(`${key}.body`)}</p>
         </div>
       </div>
     );

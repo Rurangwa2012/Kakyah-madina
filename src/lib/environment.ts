@@ -23,9 +23,14 @@ export function environmentBanner(
 }
 
 /**
- * A non-production build (local or staging) must never work against a database marked production.
+ * A non-production build (local or staging) must never work against a database marked production,
+ * and the production build must never work against a test database (staging keys in production).
  * Used by the screens (full-page block) and by the server routes that hold the service role.
  */
-export function blocksProductionData(build: AppEnvironment, database: AppEnvironment | null): boolean {
-  return build !== "production" && database === "production";
+export type EnvironmentBlock = "production_data" | "test_data";
+
+export function environmentBlock(build: AppEnvironment, database: AppEnvironment | null): EnvironmentBlock | null {
+  if (build !== "production" && database === "production") return "production_data";
+  if (build === "production" && (database === "staging" || database === "local")) return "test_data";
+  return null;
 }

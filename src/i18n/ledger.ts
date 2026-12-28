@@ -17,6 +17,10 @@ const en = {
     title: "Blocked: test app on the live database",
     body: "This local or staging build is connected to the database marked production. Nothing can be read or changed here. Point it at the staging database.",
   },
+  envBlockTest: {
+    title: "Blocked: live app on a test database",
+    body: "This production build is connected to a database marked staging or local. Nothing can be read or changed here. Check the production environment variables.",
+  },
   close: "Close",
   approve: "Approve",
   reject: "Reject",
@@ -462,6 +466,10 @@ const ar: Shape<typeof en> = {
     title: "محظور: تطبيق اختبار على قاعدة البيانات الفعلية",
     body: "هذه النسخة المحلية أو نسخة الاختبار متصلة بقاعدة بيانات مسجلة كبيئة فعلية. لا يمكن قراءة أو تغيير أي شيء هنا. اربطها بقاعدة بيانات الاختبار.",
   },
+  envBlockTest: {
+    title: "محظور: التطبيق الفعلي على قاعدة بيانات اختبار",
+    body: "هذه النسخة الفعلية متصلة بقاعدة بيانات مسجلة كبيئة اختبار أو محلية. لا يمكن قراءة أو تغيير أي شيء هنا. راجع متغيرات بيئة الإنتاج.",
+  },
   close: "إغلاق",
   approve: "اعتماد",
   reject: "رفض",
@@ -903,6 +911,10 @@ const ms: Shape<typeof en> = {
   envBlock: {
     title: "Disekat: aplikasi ujian pada pangkalan data sebenar",
     body: "Binaan tempatan atau staging ini disambungkan ke pangkalan data bertanda production. Tiada apa-apa boleh dibaca atau diubah di sini. Sambungkannya ke pangkalan data staging.",
+  },
+  envBlockTest: {
+    title: "Disekat: aplikasi sebenar pada pangkalan data ujian",
+    body: "Binaan production ini disambungkan ke pangkalan data bertanda staging atau tempatan. Tiada apa-apa boleh dibaca atau diubah di sini. Semak pemboleh ubah persekitaran production.",
   },
   close: "Tutup",
   approve: "Luluskan",

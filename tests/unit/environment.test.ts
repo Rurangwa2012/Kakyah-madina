@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { blocksProductionData, buildEnvironment, environmentBanner } from "@/lib/environment";
+import { buildEnvironment, environmentBanner, environmentBlock } from "@/lib/environment";
 import { businessName } from "@/utils/businessName";
 
 describe("environment indicator", () => {
@@ -29,12 +29,17 @@ describe("environment indicator", () => {
 });
 
 describe("production data block", () => {
-  it("blocks local and staging builds on a database marked production, nothing else", () => {
-    expect(blocksProductionData("staging", "production")).toBe(true);
-    expect(blocksProductionData("local", "production")).toBe(true);
-    expect(blocksProductionData("production", "production")).toBe(false);
-    expect(blocksProductionData("staging", "staging")).toBe(false);
-    expect(blocksProductionData("staging", null)).toBe(false);
+  it("blocks local and staging builds on a database marked production", () => {
+    expect(environmentBlock("staging", "production")).toBe("production_data");
+    expect(environmentBlock("local", "production")).toBe("production_data");
+    expect(environmentBlock("production", "production")).toBeNull();
+    expect(environmentBlock("staging", "staging")).toBeNull();
+    expect(environmentBlock("production", null)).toBeNull();
+  });
+  it("blocks the production build on a staging or local database", () => {
+    expect(environmentBlock("production", "staging")).toBe("test_data");
+    expect(environmentBlock("production", "local")).toBe("test_data");
+    expect(environmentBlock("staging", null)).toBeNull();
   });
 });
 

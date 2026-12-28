@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { WorkspacePage } from "@/components/WorkspaceGate";
 import { OwnerMfaCard } from "@/components/OwnerMfaCard";
+import { AuditIntegrityCard, MfaReadinessCard } from "@/components/admin/SecurityReadiness";
 import { Button, Card, PageHeader } from "@/components/ui";
 import { FormError, FormNotice, errorText } from "@/components/admin/StatusBadge";
 import { useAccess } from "@/hooks/useAccess";
@@ -83,6 +84,8 @@ function Security() {
             </label>
           </Card>
         ) : null}
+        {canGroup("group.security") ? <MfaReadinessCard /> : null}
+        {canGroup("group.audit") || canGroup("group.security") ? <AuditIntegrityCard /> : null}
       </div>
       <OwnerMfaCard />
     </div>

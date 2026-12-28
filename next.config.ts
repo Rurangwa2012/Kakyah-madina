@@ -18,16 +18,19 @@ const restaurantPages = [
   "settings",
 ];
 
+function supabaseImageHost(): { protocol: "https"; hostname: string }[] {
+  try {
+    const url = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "");
+    return url.protocol === "https:" ? [{ protocol: "https", hostname: url.hostname }] : [];
+  } catch {
+    return [];
+  }
+}
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
-  images: {
-    remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "dspwrfcjdcowuymjazze.supabase.co",
-      },
-    ],
-  },
+  // Menu images come from the Supabase project of this deployment (no project is hard-coded).
+  images: { remotePatterns: supabaseImageHost() },
   async redirects() {
     return [
       ...restaurantPages.map((page) => ({

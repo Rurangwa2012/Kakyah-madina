@@ -1,9 +1,11 @@
 import { createClient } from "@supabase/supabase-js";
 
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://dspwrfcjdcowuymjazze.supabase.co";
-const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-if (!key) {
-  throw new Error("Missing SUPABASE_SERVICE_ROLE_KEY (preferred) or NEXT_PUBLIC_SUPABASE_ANON_KEY");
+// Seeds a LOCAL or STAGING database only. No project URL is built in: it must come from the environment,
+// and the database must say it is local or staging (public.deployment_environment).
+const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+if (!url || !key) {
+  throw new Error("Set NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY for a local or staging project");
 }
 
 const supabase = createClient(url, key, { auth: { persistSession: false } });
@@ -36,6 +38,10 @@ const inventory = [
 ];
 
 async function seed() {
+  const { data: environment, error: environmentError } = await supabase.rpc("app_environment");
+  if (environmentError || (environment !== "local" && environment !== "staging")) {
+    throw new Error(`Refusing to seed a database marked "${String(environment ?? environmentError?.message)}"`);
+  }
   const { count, error: countError } = await supabase.from("menu").select("*", { count: "exact", head: true });
   if (countError) throw countError;
   if ((count ?? 0) > 0) {

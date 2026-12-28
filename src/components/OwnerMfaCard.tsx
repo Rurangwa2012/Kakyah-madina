@@ -13,6 +13,7 @@ import { useI18n } from "@/i18n/I18nProvider";
 export function OwnerMfaCard() {
   const { t } = useI18n();
   const [verified, setVerified] = useState<boolean | null>(null);
+  const [factorCount, setFactorCount] = useState(0);
   const [factorId, setFactorId] = useState("");
   const [qr, setQr] = useState("");
   const [code, setCode] = useState("");
@@ -26,7 +27,9 @@ export function OwnerMfaCard() {
       setVerified(false);
       return;
     }
-    setVerified((data?.totp ?? []).length > 0);
+    const count = (data?.totp ?? []).length;
+    setFactorCount(count);
+    setVerified(count > 0);
   }
 
   useEffect(() => {
@@ -45,7 +48,7 @@ export function OwnerMfaCard() {
       }
       const { data, error: enrollError } = await supabase.auth.mfa.enroll({
         factorType: "totp",
-        friendlyName: `Kak Yah owner ${new Date().toISOString().slice(0, 10)}`,
+        friendlyName: `Kak Yah ${factorCount > 0 ? "backup" : "owner"} ${new Date().toISOString()}`,
       });
       if (enrollError || !data) throw enrollError ?? new Error("enroll failed");
       setFactorId(data.id);
@@ -78,6 +81,17 @@ export function OwnerMfaCard() {
     <Card className="mt-4">
       <h2 className="font-display text-xl">{t("mfa.title")}</h2>
       {verified ? <p className="mt-2 text-sm">{t("mfa.active")}</p> : null}
+      {verified ? (
+        <p className="mt-1 text-sm" data-testid="mfa-factor-count">{t("rel.mfa.factors", { count: factorCount })}</p>
+      ) : null}
+      {verified && factorCount < 2 && !qr ? (
+        <div className="mt-3">
+          <p className="text-sm text-[var(--muted)]">{t("rel.mfa.backupHint")}</p>
+          <Button variant="ghost" className="mt-2" disabled={busy} onClick={() => void startEnroll()}>
+            {t("rel.mfa.addBackup")}
+          </Button>
+        </div>
+      ) : null}
       {verified === false && !qr ? (
         <Button className="mt-3" disabled={busy} onClick={() => void startEnroll()}>
           {t("mfa.enroll")}

@@ -131,6 +131,9 @@ select is(tests.error_of(format('select public.ledger_save_entity_settings(%L, %
 select is(tests.error_of(format('select public.ledger_save_entity_settings(%L, %L, %L, %L)', tests.entity(), 'registered', 'monthly', tests.prev_month())),
   null, 'L7 the controller sets VAT status and the cutoff date');
 reset role;
+-- Phase 3C: live posting also needs activation (accountant verification + owner); the activation
+-- workflow itself is tested in 007. Here the test database switches it on directly.
+update public.legal_entities set ledger_active = true where id = tests.entity();
 select tests.as_user(tests.w(3));
 select public.ledger_retry_events(tests.biz('KY-RESTAURANT'));
 reset role;

@@ -14,7 +14,8 @@
     "test:db": "supabase test db",
     "test:integration": "vitest run -c vitest.integration.config.ts",
     "test:e2e": "node tests/e2e/restaurant-smoke.mjs && node tests/e2e/group-smoke.mjs && node tests/e2e/finance-smoke.mjs",
-    "test:migration": "bash scripts/db/test-migration-preserves-data.sh"
+    "test:migration": "bash scripts/db/test-migration-preserves-data.sh",
+    "test:concurrency": "bash scripts/db/test-period-lock.sh"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.117.0",

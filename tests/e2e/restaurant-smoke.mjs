@@ -6,15 +6,13 @@
 //   KAKYAH_TEST_APP_URL=http://127.0.0.1:3100 CHROME_PATH=/usr/bin/google-chrome \
 //   node tests/e2e/restaurant-smoke.mjs
 import { chromium } from "playwright-core";
+import { assertTestTarget } from "../shared/target-guard.mjs";
 import { createClient } from "@supabase/supabase-js";
 import { mkdirSync } from "node:fs";
 
 const url = process.env.KAKYAH_TEST_SUPABASE_URL;
 const app = process.env.KAKYAH_TEST_APP_URL;
-for (const value of [url, app]) {
-  const host = new URL(value).hostname;
-  if (host !== "127.0.0.1" && host !== "localhost") throw new Error(`Refusing non-local host ${host}`);
-}
+assertTestTarget([url, app]);
 const shots = process.env.SCREENSHOT_DIR ?? "test-results/e2e";
 mkdirSync(shots, { recursive: true });
 const admin = createClient(url, process.env.KAKYAH_TEST_SERVICE_KEY, { auth: { persistSession: false } });

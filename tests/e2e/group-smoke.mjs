@@ -3,16 +3,14 @@
 // screen sizes. Same requirements as restaurant-smoke.mjs; the password-reset step also
 // reads the local Supabase mail catcher (Mailpit, http://127.0.0.1:54324).
 import { chromium } from "playwright-core";
+import { assertTestTarget } from "../shared/target-guard.mjs";
 import { createClient } from "@supabase/supabase-js";
 import { mkdirSync } from "node:fs";
 
 const url = process.env.KAKYAH_TEST_SUPABASE_URL;
 const app = process.env.KAKYAH_TEST_APP_URL;
 const mail = process.env.KAKYAH_TEST_MAIL_URL ?? "http://127.0.0.1:54324";
-for (const value of [url, app, mail]) {
-  const host = new URL(value).hostname;
-  if (host !== "127.0.0.1" && host !== "localhost") throw new Error(`Refusing non-local host ${host}`);
-}
+assertTestTarget([url, app, mail === "none" ? undefined : mail]);
 const shots = process.env.SCREENSHOT_DIR ?? "test-results/e2e";
 mkdirSync(shots, { recursive: true });
 const admin = createClient(url, process.env.KAKYAH_TEST_SERVICE_KEY, { auth: { persistSession: false } });
@@ -343,16 +341,27 @@ await step("9. a deactivated employee is blocked", async () => {
 });
 
 // ---------------------------------------------------------------- password recovery
-await step("password reset by email link (local mail catcher)", async () => {
-  await fetch(`${mail}/api/v1/messages`, { method: "DELETE" }).catch(() => undefined);
+// On staging (KAKYAH_TEST_MAIL_URL=none) no e-mail is sent to synthetic addresses: the recovery link
+// comes from the Auth admin API instead, and the reset page itself is tested the same way.
+const viaMail = mail !== "none";
+await step(viaMail ? "password reset by email link (local mail catcher)" : "password reset link (admin-generated, no e-mail sent)", async () => {
+  if (viaMail) await fetch(`${mail}/api/v1/messages`, { method: "DELETE" }).catch(() => undefined);
   const ctx = await context(DESKTOP);
   const page = await ctx.newPage();
-  await page.goto(`${app}/login`);
-  await page.getByRole("button", { name: /forgot password/i }).click();
-  await page.fill("#email", resetUser.email);
-  await page.click('button[type="submit"]');
-  await page.getByText(/reset link is on its way/i).waitFor({ timeout: 10000 });
   let link = "";
+  if (viaMail) {
+    await page.goto(`${app}/login`);
+    await page.getByRole("button", { name: /forgot password/i }).click();
+    await page.fill("#email", resetUser.email);
+    await page.click('button[type="submit"]');
+    await page.getByText(/reset link is on its way/i).waitFor({ timeout: 10000 });
+  } else {
+    const { data, error } = await admin.auth.admin.generateLink({
+      type: "recovery", email: resetUser.email, options: { redirectTo: `${app}/reset-password` },
+    });
+    if (error) throw error;
+    link = data.properties.action_link;
+  }
   for (let i = 0; i < 30 && !link; i += 1) {
     await page.waitForTimeout(500);
     const list = await (await fetch(`${mail}/api/v1/messages`)).json();

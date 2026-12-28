@@ -1,8 +1,10 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { assertTestTarget } from "../shared/target-guard.mjs";
 
 /**
- * Integration tests run ONLY against a local Supabase stack (`npx supabase start`)
- * with synthetic data. They refuse any non-local URL so production can never be hit.
+ * Integration tests run against a local Supabase stack (`npx supabase start`), or a staging
+ * project when KAKYAH_TEST_TARGET=staging (tests/shared/target-guard.mjs), with synthetic data.
+ * The production host is always refused.
  */
 export const env = {
   url: process.env.KAKYAH_TEST_SUPABASE_URL ?? "",
@@ -12,12 +14,7 @@ export const env = {
 };
 
 export function assertLocal(): void {
-  for (const value of [env.url, env.appUrl].filter(Boolean)) {
-    const host = new URL(value).hostname;
-    if (host !== "127.0.0.1" && host !== "localhost") {
-      throw new Error(`Refusing to run integration tests against non-local host ${host}`);
-    }
-  }
+  assertTestTarget([env.url, env.appUrl]);
   if (!env.url || !env.anonKey || !env.serviceKey) {
     throw new Error("Set KAKYAH_TEST_SUPABASE_URL, KAKYAH_TEST_ANON_KEY and KAKYAH_TEST_SERVICE_KEY (local stack).");
   }

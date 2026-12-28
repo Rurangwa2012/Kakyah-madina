@@ -3,7 +3,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(110);
+select plan(112);
 
 create schema if not exists tests;
 grant usage on schema tests to anon, authenticated;
@@ -61,6 +61,13 @@ create or replace function tests.today() returns date language sql security defi
 create or replace function tests.prev_month() returns date language sql security definer set search_path = public as $$
   select (date_trunc('month', tests.today()) - interval '1 month')::date $$;
 grant execute on all functions in schema tests to anon, authenticated;
+
+-- ---------------------------------------------------------------- isolation
+-- Counts below read whole tables. Start from empty transactional tables (this file is rolled back,
+-- so nothing is really removed). LOCAL TEST DATABASE ONLY.
+truncate public.supplier_payments, public.purchase_items, public.purchases, public.settlement_reports,
+  public.payments, public.refunds, public.cash_movements, public.expenses, public.receipts,
+  public.orders, public.group_orders, public.daily_summaries, public.shifts, public.posting_events, public.bank_deposits cascade;
 
 -- ---------------------------------------------------------------- synthetic people and data
 --  1 restaurant owner  2 cashier  3 restaurant accountant  4 controller A  5 controller B
@@ -615,6 +622,16 @@ select is(public.ledger_enqueue_history(tests.biz('KY-RESTAURANT'), tests.prev_m
 reset role;
 select ok(tests.entry_for('order', tests.order_by_key('p3b-sale-0002'), 'sale') is not null
   and (select count(*) from public.journal_entries where source_type = 'order') = 2, 'H3 ...and posts nothing twice');
+
+-- ================================================================ 15. what the finance screens may list
+select tests.as_user(tests.w(3));
+select ok(public.ledger_my_entities()->'entities' @> jsonb_build_array(jsonb_build_object('id', tests.entity())),
+  'M1 the restaurant accountant is offered the restaurant''s legal entity');
+reset role;
+select tests.as_user(tests.w(6));
+select ok(not (public.ledger_my_entities()->'entities' @> jsonb_build_array(jsonb_build_object('id', tests.entity()))),
+  'M2 the laundry accountant is not offered it');
+reset role;
 
 select * from finish();
 rollback;

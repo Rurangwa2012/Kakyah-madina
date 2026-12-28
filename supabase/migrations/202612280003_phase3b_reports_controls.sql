@@ -993,6 +993,47 @@ begin
     jsonb_build_object('report', p_report, 'legal_entity_id', p_entity, 'params', p_params));
 end $$;
 
+-- ============================================================================ what the finance screens may show
+-- Legal entities the caller can work with, their businesses and branches, and which finance actions
+-- the caller holds there. Read-only; only entities with at least one visible finance permission appear.
+create or replace function public.ledger_my_entities()
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare
+  v_perms text[] := array['finance.summary', 'finance.reports', 'finance.journal.post', 'finance.adjustment.approve',
+    'finance.period.close', 'finance.payment.reconcile', 'finance.expense.approve', 'finance.investor.manage',
+    'finance.distribution.approve', 'business.settings'];
+begin
+  if auth.uid() is null then raise exception 'Not signed in'; end if;
+  return jsonb_build_object(
+    'entities', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', e.id, 'name', e.name, 'legal_name_en', e.legal_name_en, 'vat_number', e.vat_number,
+        'vat_status', e.vat_status, 'vat_return_period', e.vat_return_period, 'ledger_start_date', e.ledger_start_date,
+        'can', (select coalesce(jsonb_agg(p), '[]'::jsonb) from unnest(v_perms) p where public.ledger_entity_can(e.id, p)),
+        'businesses', (
+          select coalesce(jsonb_agg(jsonb_build_object(
+            'id', b.id, 'code', b.code, 'name', b.name, 'name_ar', b.name_ar, 'name_ms', b.name_ms,
+            'business_type', b.business_type,
+            'can', (select coalesce(jsonb_agg(p), '[]'::jsonb) from unnest(v_perms) p where public.has_permission(b.id, p)),
+            'branches', (select coalesce(jsonb_agg(jsonb_build_object('id', br.id, 'code', br.code, 'name', br.name) order by br.code), '[]'::jsonb)
+                         from public.branches br where br.business_id = b.id and br.active)
+          ) order by b.code), '[]'::jsonb)
+          from public.businesses b
+          where b.legal_entity_id = e.id and b.active
+            and exists (select 1 from unnest(v_perms) p where p like 'finance.%' and public.has_permission(b.id, p)))
+      ) order by e.name)
+      from public.legal_entities e
+      where exists (select 1 from public.businesses b where b.legal_entity_id = e.id and b.active
+                    and exists (select 1 from unnest(v_perms) p where p like 'finance.%' and public.has_permission(b.id, p)))
+         or public.has_group_permission('finance.reports')), '[]'::jsonb),
+    'unlinked', coalesce((
+      select jsonb_agg(jsonb_build_object('id', b.id, 'code', b.code, 'name', b.name, 'name_ar', b.name_ar, 'name_ms', b.name_ms)
+                       order by b.code)
+      from public.businesses b
+      where b.legal_entity_id is null and b.active
+        and exists (select 1 from unnest(v_perms) p where p like 'finance.%' and public.has_permission(b.id, p))), '[]'::jsonb));
+end $$;
+
 -- ============================================================================ RLS and grants
 alter table public.inventory_valuations enable row level security;
 alter table public.account_reconciliations enable row level security;
@@ -1049,3 +1090,6 @@ grant execute on function public.ledger_trial_balance(uuid, date, date, uuid, uu
   public.propose_distribution(uuid, date, date, bigint), public.decide_distribution(uuid, boolean, text),
   public.ledger_dashboard(uuid, uuid), public.ledger_completeness(uuid, date, date), public.ledger_log_export(text, uuid, uuid, jsonb)
   to authenticated;
+
+revoke all on function public.ledger_my_entities() from public, anon, authenticated;
+grant execute on function public.ledger_my_entities() to authenticated;

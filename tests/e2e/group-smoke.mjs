@@ -149,19 +149,19 @@ await step("3. workspace switcher moves between businesses without signing in ag
     await owner.screenshot({ path: `${shots}/workspace-${w}.png`, fullPage: true });
   }
 });
-await step("finance shows consolidated figures with the preliminary label, and no-operations businesses honestly", async () => {
+await step("finance shows the combined management view with the preliminary label, and no-operations businesses honestly", async () => {
   await owner.goto(`${app}/finance`);
-  await owner.locator("select").first().waitFor({ timeout: 15000 });
-  await owner.locator("select").first().selectOption({ label: /consolidated/i }).catch(async () => {
-    const value = await owner.locator("select option").filter({ hasText: /consolidated/i }).first().getAttribute("value");
-    await owner.locator("select").first().selectOption(value);
-  });
+  const scope = owner.locator("#finance-scope");
+  await scope.waitFor({ timeout: 15000 });
+  const combined = await scope.locator("option").filter({ hasText: /combined management view/i }).first().getAttribute("value");
+  await scope.selectOption(combined);
   await owner.getByTestId("finance-consolidated").waitFor({ timeout: 15000 });
   await owner.getByText(/preliminary operational estimate/i).first().waitFor({ timeout: 5000 });
+  await owner.getByText(/not consolidated financial statements/i).first().waitFor({ timeout: 5000 });
   await owner.waitForTimeout(500);
   await owner.screenshot({ path: `${shots}/finance-consolidated.png`, fullPage: true });
-  const laundryValue = await owner.locator("select option").filter({ hasText: /laundry/i }).first().getAttribute("value");
-  await owner.locator("select").first().selectOption(laundryValue);
+  const laundryValue = await scope.locator("option").filter({ hasText: /laundry/i }).first().getAttribute("value");
+  await scope.selectOption(laundryValue);
   await owner.getByTestId("no-operations").waitFor({ timeout: 10000 });
 });
 const newEmail = `new-receptionist-${run}@kakyah.test`;

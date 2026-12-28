@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildEnvironment, environmentBanner } from "@/lib/environment";
+import { blocksProductionData, buildEnvironment, environmentBanner } from "@/lib/environment";
 import { businessName } from "@/utils/businessName";
 
 describe("environment indicator", () => {
@@ -25,6 +25,16 @@ describe("environment indicator", () => {
     expect(environmentBanner("local", "local")).toBe("local");
     expect(environmentBanner("staging", "production")).toBe("mismatch");
     expect(environmentBanner("production", "staging")).toBe("mismatch");
+  });
+});
+
+describe("production data block", () => {
+  it("blocks local and staging builds on a database marked production, nothing else", () => {
+    expect(blocksProductionData("staging", "production")).toBe(true);
+    expect(blocksProductionData("local", "production")).toBe(true);
+    expect(blocksProductionData("production", "production")).toBe(false);
+    expect(blocksProductionData("staging", "staging")).toBe(false);
+    expect(blocksProductionData("staging", null)).toBe(false);
   });
 });
 

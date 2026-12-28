@@ -1,24 +1,31 @@
-# Manual staging jobs, started by pushing a tag staging-<action>-<anything> (for example
-# staging-check-1), or from Actions → Staging → Run workflow once this file is on the default branch.
+# Staging jobs. Started by pushing a branch staging-run/<action>-<anything> (for example
+# staging-run/all-1), a tag staging-<action>-<anything>, or from Actions → Staging → Run workflow.
 # Uses only the secrets of the GitHub environment "staging"; it never reads production secrets.
 #   check   – prove the secrets point at a non-production project and show its state
-#   migrate – apply every migration to the staging project, mark it staging, run the verify script
-#   test    – run the database, integration and browser suites against staging
+#   migrate – apply every migration to the staging project, mark it staging, run the verify scripts
+#   test    – run the database, unit, integration and browser suites against staging
+#   backup  – dump the staging database, restore it into a fresh throwaway Supabase on the runner,
+#             compare every table's row count and run the verify scripts on the copy
+#   preview – find the Vercel Preview of this commit, prove it uses staging, run the browser suites on it
+#   all     – check, migrate, test, backup, preview
+# Results are written as annotations (notice = passed, error = failed) on the job's check run.
 name: Staging
 
 on:
   push:
+    branches: ["staging-run/**"]
     tags: ["staging-check-*", "staging-migrate-*", "staging-test-*"]
   workflow_dispatch:
     inputs:
       action:
         description: What to do
         type: choice
-        options: [check, migrate, test]
+        options: [check, migrate, test, backup, preview, all]
         default: check
 
 permissions:
   contents: read
+  deployments: read
 
 concurrency:
   group: staging
@@ -28,15 +35,17 @@ jobs:
   staging:
     runs-on: ubuntu-latest
     environment: staging
-    timeout-minutes: 45
+    timeout-minutes: 90
     env:
       STAGING_DB_URL: ${{ secrets.STAGING_DB_URL }}
       KAKYAH_TEST_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
       KAKYAH_TEST_ANON_KEY: ${{ secrets.STAGING_ANON_KEY }}
       KAKYAH_TEST_SERVICE_KEY: ${{ secrets.STAGING_SERVICE_ROLE_KEY }}
       KAKYAH_PRODUCTION_SUPABASE_HOST: ${{ vars.KAKYAH_PRODUCTION_SUPABASE_HOST }}
+      KAKYAH_PRODUCTION_APP_HOST: kakyah-madina.vercel.app
       KAKYAH_TEST_TARGET: staging
-      ACTION: ${{ inputs.action || (startsWith(github.ref_name, 'staging-migrate-') && 'migrate') || (startsWith(github.ref_name, 'staging-test-') && 'test') || 'check' }}
+      SUPABASE_YES: "1"
+      REQUESTED: ${{ inputs.action || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -44,57 +53,208 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Decide what to run
+        run: |
+          r="${REQUESTED#staging-run/}"; r="${r#staging-}"; a="${r%%-*}"
+          case "$a" in
+            all) list="check migrate test backup preview" ;;
+            check|migrate|test|backup|preview) list="$a" ;;
+            *) echo "::error::Unknown staging action '$a'"; exit 1 ;;
+          esac
+          echo "ACTIONS= $list " >> "$GITHUB_ENV"
+          mkdir -p results
+          echo "::notice title=Staging run::actions: $list"
+
       - name: Refuse anything that looks like production
-        run: node scripts/staging/guard.mjs
+        run: |
+          node scripts/staging/guard.mjs | tee results/guard.txt
+          echo "::notice title=Isolation guard::$(tail -1 results/guard.txt)"
 
       - name: State of the staging database
-        if: env.ACTION == 'check'
+        if: contains(env.ACTIONS, ' check ')
         run: |
-          psql "$STAGING_DB_URL" -At -c "select 'migrations applied: ' || count(*) from supabase_migrations.schema_migrations" || echo "no migrations yet"
-          psql "$STAGING_DB_URL" -At -c "select 'environment: ' || kind from public.deployment_environment" || echo "no environment marker yet"
+          m=$(psql "$STAGING_DB_URL" -At -c "select count(*) from supabase_migrations.schema_migrations" 2>/dev/null || echo "none")
+          e=$(psql "$STAGING_DB_URL" -At -c "select kind from public.deployment_environment" 2>/dev/null || echo "no marker yet")
+          s=$(psql "$STAGING_DB_URL" -At -c "select count(*) from public.orders" 2>/dev/null || echo "no orders table yet")
+          echo "::notice title=Staging database::migrations applied: $m; environment marker: $e; orders: $s"
 
       - name: Apply migrations
-        if: env.ACTION == 'migrate'
+        if: contains(env.ACTIONS, ' migrate ')
         run: |
-          npx supabase db push --remote="$STAGING_DB_URL" --include-all --yes
-          psql "$STAGING_DB_URL" -f scripts/staging/mark-fresh-staging.sql
-          psql "$STAGING_DB_URL" -At -f scripts/db/verify-phase3b.sql | tee verify.txt
-          if grep -q '|f$' verify.txt; then echo "verify-phase3b found a failing check"; exit 1; fi
-          psql "$STAGING_DB_URL" -At -f scripts/db/verify-phase3c.sql | tee verify3c.txt
-          if grep -q '|f$' verify3c.txt; then echo "verify-phase3c found a failing check"; exit 1; fi
+          set -o pipefail
+          npx supabase db push --remote="$STAGING_DB_URL" --include-all --yes 2>&1 | tee results/migrate.txt
+          psql "$STAGING_DB_URL" -v ON_ERROR_STOP=1 -f scripts/staging/mark-fresh-staging.sql | tee -a results/migrate.txt
+          m=$(psql "$STAGING_DB_URL" -At -c "select string_agg(version, ' ' order by version) from supabase_migrations.schema_migrations")
+          echo "::notice title=Migrations on staging::$m"
+          for v in 3b 3c; do
+            psql "$STAGING_DB_URL" -At -f scripts/db/verify-phase$v.sql > results/verify-$v.txt
+            pass=$(grep -c '|t$' results/verify-$v.txt || true); fail=$(grep -c '|f$' results/verify-$v.txt || true)
+            if [ "$fail" != "0" ]; then echo "::error title=verify-phase$v::$fail failing: $(grep '|f$' results/verify-$v.txt | tr '\n' ';')"; exit 1; fi
+            echo "::notice title=verify-phase$v::$pass of $pass checks true"
+          done
 
       - name: Database tests (pgTAP)
-        if: env.ACTION == 'test'
+        id: pgtap
+        if: contains(env.ACTIONS, ' test ')
+        continue-on-error: true
         run: |
+          set -o pipefail
           psql "$STAGING_DB_URL" -f scripts/staging/require-staging.sql
-          npx supabase test db --remote="$STAGING_DB_URL"
-      - name: Build the app against staging
-        if: env.ACTION == 'test'
+          npx supabase test db --remote="$STAGING_DB_URL" 2>&1 | tee results/pgtap.txt
+      - name: Static checks, unit tests and build against staging
+        id: build
+        if: contains(env.ACTIONS, ' test ')
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.STAGING_ANON_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.STAGING_SERVICE_ROLE_KEY }}
           NEXT_PUBLIC_APP_ENV: staging
         run: |
-          npm run lint && npx tsc --noEmit && npm test && npm run build
-          (npx next start -p 3100 > next.log 2>&1 &)
+          set -o pipefail
+          (npm run lint && npx tsc --noEmit) 2>&1 | tee results/static.txt
+          npm test 2>&1 | tee results/unit.txt
+          npm run build 2>&1 | tee results/build.txt
+          (npx next start -p 3100 > results/next.log 2>&1 &)
           sleep 8
       - name: Integration tests
-        if: env.ACTION == 'test'
+        id: integration
+        if: contains(env.ACTIONS, ' test ') && steps.build.outcome == 'success'
+        continue-on-error: true
         env:
           KAKYAH_TEST_APP_URL: http://127.0.0.1:3100
-        run: npm run test:integration
-      - name: Browser tests
-        if: env.ACTION == 'test'
+        run: |
+          set -o pipefail
+          npm run test:integration 2>&1 | tee results/integration.txt
+      - name: Browser tests (local build on staging data)
+        id: browser
+        if: contains(env.ACTIONS, ' test ') && steps.build.outcome == 'success'
+        continue-on-error: true
         env:
           KAKYAH_TEST_APP_URL: http://127.0.0.1:3100
           KAKYAH_TEST_MAIL_URL: none
           CHROME_PATH: /usr/bin/google-chrome
           SCREENSHOT_DIR: staging-screenshots
-        run: npm run test:e2e
+        run: |
+          rc=0
+          for t in restaurant group finance setup; do
+            node tests/e2e/$t-smoke.mjs > results/e2e-$t.txt 2>&1 || rc=1
+            tail -1 results/e2e-$t.txt
+          done
+          exit $rc
+
+      - name: Backup and restore test
+        id: backup
+        if: contains(env.ACTIONS, ' backup ')
+        continue-on-error: true
+        run: |
+          set -eo pipefail
+          psql "$STAGING_DB_URL" -f scripts/staging/require-staging.sql
+          mkdir -p /tmp/backup && cd /tmp/backup
+          sb="$GITHUB_WORKSPACE/node_modules/.bin/supabase"
+          "$sb" db dump --remote="$STAGING_DB_URL" --role-only -f roles.sql
+          "$sb" db dump --remote="$STAGING_DB_URL" -f schema.sql
+          "$sb" db dump --remote="$STAGING_DB_URL" --data-only --use-copy -f data.sql
+          echo "::notice title=Backup taken::roles $(wc -c < roles.sql) B, schema $(wc -c < schema.sql) B, data $(wc -c < data.sql) B (kept only on the runner)"
+          mkdir -p /tmp/restore && cd /tmp/restore
+          "$sb" init --force > /dev/null
+          "$sb" start > /tmp/restore/start.log 2>&1
+          RESTORE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres
+          psql "$RESTORE_URL" --single-transaction -v ON_ERROR_STOP=1 \
+            -f /tmp/backup/roles.sql -f /tmp/backup/schema.sql \
+            -c 'set session_replication_role = replica' -f /tmp/backup/data.sql > /tmp/restore/restore.log 2>&1 \
+            || { echo "::error title=Restore::$(tail -3 /tmp/restore/restore.log | tr '\n' ' ')"; exit 1; }
+          q="select string_agg(format('%s=%s', t, (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %I.%I', s, t), false, true, '')))[1]::text), ',' order by s, t) from (select table_schema s, table_name t from information_schema.tables where table_schema in ('public','auth') and table_type = 'BASE TABLE') x"
+          psql "$STAGING_DB_URL" -At -c "$q" | tr ',' '\n' > "$GITHUB_WORKSPACE/results/counts-staging.txt"
+          psql "$RESTORE_URL" -At -c "$q" | tr ',' '\n' > "$GITHUB_WORKSPACE/results/counts-restored.txt"
+          cd "$GITHUB_WORKSPACE"
+          tables=$(wc -l < results/counts-staging.txt)
+          rows=$(awk -F= '{s+=$2} END {print s}' results/counts-staging.txt)
+          if ! diff results/counts-staging.txt results/counts-restored.txt > results/counts-diff.txt; then
+            echo "::error title=Restore row counts::differences: $(head -20 results/counts-diff.txt | tr '\n' ' ')"; exit 1
+          fi
+          echo "::notice title=Restore row counts::$tables tables in public and auth, $rows rows: identical after restore"
+          for v in 3b 3c; do
+            psql "$RESTORE_URL" -At -f scripts/db/verify-phase$v.sql > results/restored-verify-$v.txt
+            fail=$(grep -c '|f$' results/restored-verify-$v.txt || true); pass=$(grep -c '|t$' results/restored-verify-$v.txt || true)
+            if [ "$fail" != "0" ]; then echo "::error title=Restored copy verify-phase$v::$(grep '|f$' results/restored-verify-$v.txt | tr '\n' ';')"; exit 1; fi
+            echo "::notice title=Restored copy verify-phase$v::$pass of $pass checks true"
+          done
+          e=$(psql "$RESTORE_URL" -At -c "select kind from public.deployment_environment")
+          echo "::notice title=Restored copy::environment marker $e; ledger entities active: $(psql "$RESTORE_URL" -At -c 'select count(*) from public.legal_entities where ledger_active')"
+          "$sb" stop --no-backup > /dev/null 2>&1 || true
+          rm -rf /tmp/backup
+
+      - name: Vercel Preview on staging data
+        id: preview
+        if: contains(env.ACTIONS, ' preview ')
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHROME_PATH: /usr/bin/google-chrome
+          KAKYAH_TEST_MAIL_URL: none
+          SCREENSHOT_DIR: preview-screenshots
+        run: |
+          set -o pipefail
+          url=""
+          for i in $(seq 1 40); do
+            for id in $(gh api "repos/$GITHUB_REPOSITORY/deployments?sha=$GITHUB_SHA&environment=Preview" --jq '.[].id'); do
+              st=$(gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" --jq '.[0] | "\(.state) \(.environment_url // "")"')
+              case "$st" in success*) url="${st#success }";; failure*|error*) echo "::error title=Vercel Preview::deployment $st"; exit 1;; esac
+            done
+            [ -n "$url" ] && break
+            sleep 30
+          done
+          [ -z "$url" ] && { echo "::error title=Vercel Preview::no successful Preview deployment for $GITHUB_SHA after 20 minutes"; exit 1; }
+          host=$(node -e 'console.log(new URL(process.argv[1]).hostname)' "$url")
+          [ "$host" = "$KAKYAH_PRODUCTION_APP_HOST" ] && { echo "::error title=Vercel Preview::URL is the production site"; exit 1; }
+          code=$(curl -s -o results/preview-login.html -w '%{http_code}' "$url/login")
+          echo "preview $url status $code"
+          if [ "$code" != "200" ]; then echo "::error title=Vercel Preview::$url/login answered HTTP $code (Deployment Protection on? see STAGING.md)"; exit 1; fi
+          staging_host=$(node -e 'console.log(new URL(process.argv[1]).hostname)' "$KAKYAH_TEST_SUPABASE_URL")
+          for js in $(grep -oE '/_next/static/[^"]+\.js' results/preview-login.html | sort -u); do curl -s "$url$js"; done > results/preview-js.txt
+          if grep -q "$KAKYAH_PRODUCTION_SUPABASE_HOST" results/preview-js.txt; then echo "::error title=Vercel Preview::the preview's code contains the PRODUCTION Supabase host"; exit 1; fi
+          if ! grep -q "$staging_host" results/preview-js.txt; then echo "::error title=Vercel Preview::the staging Supabase host was not found in the preview's code"; exit 1; fi
+          rm -f results/preview-js.txt
+          echo "::notice title=Vercel Preview URL::$url uses the staging Supabase project only"
+          rc=0
+          for t in restaurant group finance setup; do
+            KAKYAH_TEST_APP_URL="$url" node tests/e2e/$t-smoke.mjs > results/preview-$t.txt 2>&1 || rc=1
+          done
+          exit $rc
+
+      - name: Results
+        if: always()
+        run: |
+          note() { echo "::notice title=$1::$2"; }
+          err() { echo "::error title=$1::$2"; }
+          summarize() { # title file pass-regex
+            [ -f "$2" ] || return 0
+            line=$(grep -E "$3" "$2" | tail -1)
+            bad=$(grep -E '^not ok|FAIL|✗|× ' "$2" | head -12 | tr '\n' ';' | cut -c1-900)
+            if [ -n "$bad" ]; then err "$1" "${line:-failed} :: $bad"; else note "$1" "${line:-no summary line}"; fi
+          }
+          summarize "pgTAP" results/pgtap.txt '^(Files=|Result:)'
+          summarize "Lint and types" results/static.txt 'error|warning|✔|No ESLint'
+          summarize "Unit" results/unit.txt 'Tests +[0-9]'
+          summarize "Integration" results/integration.txt 'Tests +[0-9]'
+          for t in restaurant group finance setup; do
+            summarize "Browser $t (local build, staging data)" results/e2e-$t.txt 'passed, [0-9]+ failed'
+            summarize "Browser $t (Vercel Preview)" results/preview-$t.txt 'passed, [0-9]+ failed'
+          done
+          [ -f results/pgtap.txt ] && grep -E '^Files=|^Result' results/pgtap.txt || true
+          failed=""
+          for s in "pgtap:${{ steps.pgtap.outcome }}" "integration:${{ steps.integration.outcome }}" "browser:${{ steps.browser.outcome }}" "backup:${{ steps.backup.outcome }}" "preview:${{ steps.preview.outcome }}"; do
+            [ "${s#*:}" = "failure" ] && failed="$failed ${s%%:*}"
+          done
+          if [ -n "$failed" ]; then err "Staging run" "failed:$failed"; exit 1; fi
+          note "Staging run" "every requested step passed"
+
       - uses: actions/upload-artifact@v4
-        if: always() && env.ACTION == 'test'
+        if: always()
         with:
-          name: staging-screenshots
-          path: staging-screenshots
+          name: staging-results
+          path: |
+            results
+            staging-screenshots
+            preview-screenshots
           retention-days: 14

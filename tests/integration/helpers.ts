@@ -80,4 +80,28 @@ export async function ensureUser(
   return id;
 }
 
+/**
+ * An account that registered itself (no membership granted). Uses public sign-up when the project allows
+ * it; where sign-up is turned off (the secure setting, as on staging) or needs an e-mail confirmation, the
+ * same kind of account is created through the admin API. Returns the signed-in client.
+ */
+export async function selfRegistered(email: string): Promise<SupabaseClient> {
+  const client = anonClient();
+  const { error } = await client.auth.signUp({ email, password: PASSWORD });
+  if (error && !/sign ?ups? not allowed|signups.*disabled/i.test(error.message)) throw error;
+  let signIn = await client.auth.signInWithPassword({ email, password: PASSWORD });
+  if (signIn.error) {
+    const { data: list } = await adminClient().auth.admin.listUsers({ page: 1, perPage: 1000 });
+    const existing = list?.users.find((u) => u.email === email);
+    const admin = adminClient().auth.admin;
+    const result = existing
+      ? await admin.updateUserById(existing.id, { email_confirm: true })
+      : await admin.createUser({ email, password: PASSWORD, email_confirm: true });
+    if (result.error) throw result.error;
+    signIn = await client.auth.signInWithPassword({ email, password: PASSWORD });
+    if (signIn.error) throw signIn.error;
+  }
+  return client;
+}
+
 export const uniq = () => Math.random().toString(36).slice(2, 10);

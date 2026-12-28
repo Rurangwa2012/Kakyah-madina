@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { adminClient, anonClient, assertLocal, ensureUser, env, PASSWORD, signedIn, uniq } from "./helpers";
+import { adminClient, anonClient, assertLocal, ensureUser, env, selfRegistered, signedIn, uniq } from "./helpers";
 
 // Phase 1A acceptance tests through the real Supabase APIs (PostgREST, Auth, Storage)
 // and, when KAKYAH_TEST_APP_URL is set, the app's own /api/receipts route.
@@ -66,10 +66,7 @@ describe("Phase 1A security: anonymous visitors", () => {
 describe("Phase 1A security: self sign-up", () => {
   it("creates an inactive profile that cannot see business records", async () => {
     const email = `stranger-${run}@kakyah.test`;
-    const client = anonClient();
-    const { error: signUpError } = await client.auth.signUp({ email, password: PASSWORD });
-    expect(signUpError).toBeNull();
-    await client.auth.signInWithPassword({ email, password: PASSWORD });
+    const client = await selfRegistered(email);
     const { data: me } = await client.from("profiles").select("active, role").maybeSingle();
     expect(me?.active).toBe(false);
     const { data: groups } = await client.from("group_orders").select("*");
@@ -236,10 +233,8 @@ describe("Phase 1A regression: restaurant workflows still work", () => {
     it("rejects unknown orders, scripts and non-staff", async () => {
       expect((await post(cashier.token, { orderNumber: `S-NOPE-${run}`, html: "<p>receipt for nothing</p>" })).status).toBe(404);
       expect((await post(cashier.token, { orderNumber: saleNumber, html: "<script>alert(1)</script><p>x</p>" })).status).toBe(400);
-      const stranger = anonClient();
-      const email = `stranger2-${run}@kakyah.test`;
-      await stranger.auth.signUp({ email, password: PASSWORD });
-      const { data } = await stranger.auth.signInWithPassword({ email, password: PASSWORD });
+      const stranger = await selfRegistered(`stranger2-${run}@kakyah.test`);
+      const { data } = await stranger.auth.getSession();
       expect((await post(data.session!.access_token, { orderNumber: saleNumber, html: "<p>receipt body text</p>" })).status).toBe(403);
     });
   });

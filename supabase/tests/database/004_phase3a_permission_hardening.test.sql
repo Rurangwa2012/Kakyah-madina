@@ -264,13 +264,14 @@ select ok((select name_ar is null and name_ms is null from public.businesses whe
   'N4 no translated name was invented by the migration');
 
 -- ================================================================ 9-10. environment marker and synthetic data
-select is(public.app_environment(), 'local', 'E1 the local database is marked local by the seed');
+create temporary table env_before on commit drop as select kind from public.deployment_environment where id = 'env';
+select ok(public.app_environment() in ('local', 'staging'), 'E1 the test database is marked local (seed) or staging (staging setup)');
 select ok(not has_function_privilege('anon', 'public.app_environment()', 'execute')
   and has_function_privilege('authenticated', 'public.app_environment()', 'execute'), 'E2 signed-in users can read the marker; anonymous cannot');
 update public.deployment_environment set kind = 'production';
 select is(tests.error_of($$insert into auth.users (id, email) values (gen_random_uuid(), 'fake@kakyah.test')$$),
   'Synthetic test accounts are not allowed in production', 'E3 a production database refuses synthetic test accounts');
-update public.deployment_environment set kind = 'local';
+update public.deployment_environment set kind = (select kind from env_before) where id = 'env';
 select ok(not has_table_privilege('authenticated', 'public.deployment_environment', 'update'),
   'E4 nobody can change the marker from the app');
 

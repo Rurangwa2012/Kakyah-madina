@@ -67,8 +67,10 @@ jobs:
 
       - name: Refuse anything that looks like production
         run: |
-          node scripts/staging/guard.mjs | tee results/guard.txt
-          echo "::notice title=Isolation guard::$(tail -1 results/guard.txt)"
+          if ! node scripts/staging/guard.mjs > results/guard.txt 2>&1; then
+            echo "::error title=Isolation guard::$(tr '\n' ' ' < results/guard.txt | cut -c1-900)"; exit 1
+          fi
+          while read -r line; do echo "::notice title=Isolation guard::$line"; done < results/guard.txt
 
       - name: State of the staging database
         if: contains(env.ACTIONS, ' check ')

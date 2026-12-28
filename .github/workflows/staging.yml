@@ -45,6 +45,8 @@ jobs:
       KAKYAH_PRODUCTION_APP_HOST: kakyah-madina.vercel.app
       KAKYAH_TEST_TARGET: staging
       SUPABASE_YES: "1"
+      NO_COLOR: "1"
+      FORCE_COLOR: "0"
       REQUESTED: ${{ inputs.action || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
@@ -80,6 +82,14 @@ jobs:
             echo "::error title=Isolation guard::$(tr '\n' ' ' < results/guard.txt | cut -c1-900)"; exit 1
           fi
           while read -r line; do echo "::notice title=Isolation guard::$line"; done < results/guard.txt
+          for k in KAKYAH_TEST_ANON_KEY KAKYAH_TEST_SERVICE_KEY; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -H "apikey: ${!k}" -H "Authorization: Bearer ${!k}" "$KAKYAH_TEST_SUPABASE_URL/auth/v1/settings")
+            [ "$k" = KAKYAH_TEST_SERVICE_KEY ] && code2=$(curl -s -o /dev/null -w '%{http_code}' -H "apikey: ${!k}" -H "Authorization: Bearer ${!k}" "$KAKYAH_TEST_SUPABASE_URL/auth/v1/admin/users?per_page=1") || code2="-"
+            if [ "$code" = 200 ] && [ "$code2" != 401 ] && [ "$code2" != 403 ]; then echo "::notice title=Key check $k::accepted by the staging project (auth $code, admin $code2)"
+            else echo "::error title=Key check $k::rejected by the staging project (auth $code, admin $code2): copy it again from the staging project's API Keys page"; fi
+          done
+          signup=$(curl -s -H "apikey: $KAKYAH_TEST_ANON_KEY" "$KAKYAH_TEST_SUPABASE_URL/auth/v1/settings" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{try{console.log(JSON.parse(d).disable_signup?"off":"ON")}catch{console.log("unknown")}})')
+          echo "::notice title=Staging public sign-up::$signup"
 
       - name: State of the staging database
         if: contains(env.ACTIONS, ' check ')
@@ -163,6 +173,7 @@ jobs:
         continue-on-error: true
         run: |
           set -eo pipefail
+          exec > >(tee -a "$GITHUB_WORKSPACE/results/backup.txt") 2>&1
           psql "$STAGING_DB_URL" -f scripts/staging/require-staging.sql
           mkdir -p /tmp/backup && cd /tmp/backup
           sb="$GITHUB_WORKSPACE/node_modules/.bin/supabase"
@@ -261,9 +272,18 @@ jobs:
           if [ "${{ steps.build.outcome }}" = "failure" ]; then
             for f in static unit build; do [ -f results/$f.txt ] && err "Build step: $f" "$(tail -12 results/$f.txt | sed -E 's#://[^@ ]*@#://***@#g' | tr '\n' ' ' | cut -c1-1500)"; done
           fi
-          if [ "${{ steps.pgtap.outcome }}" = "failure" ] && ! grep -q '^Files=' results/pgtap.txt 2>/dev/null; then
-            err "pgTAP did not run" "$(tail -10 results/pgtap.txt 2>/dev/null | sed -E 's#://[^@ ]*@#://***@#g' | tr '\n' ' ' | cut -c1-1500)"
+          if [ "${{ steps.pgtap.outcome }}" = "failure" ]; then
+            err "pgTAP failures" "$(grep -E 'not ok|Failed|Dubious|ERROR|error' results/pgtap.txt 2>/dev/null | head -15 | sed -E 's#://[^@ ]*@#://***@#g' | tr '\n' ' ' | cut -c1-1800)"
+            err "pgTAP end of log" "$(tail -8 results/pgtap.txt 2>/dev/null | sed -E 's#://[^@ ]*@#://***@#g' | tr '\n' ' ' | cut -c1-1200)"
           fi
+          if [ "${{ steps.backup.outcome }}" = "failure" ]; then
+            err "Backup end of log" "$(tail -12 results/backup.txt 2>/dev/null | sed -E 's#://[^@ ]*@#://***@#g' | tr '\n' ' ' | cut -c1-1800)"
+          fi
+          for t in restaurant group finance setup; do
+            if [ -f results/e2e-$t.txt ] && ! grep -qE 'passed, 0 failed' results/e2e-$t.txt; then
+              err "Browser $t detail" "$(grep -E 'FAIL|Error' results/e2e-$t.txt | head -6 | tr '\n' ' ' | cut -c1-1200) || $(tail -3 results/e2e-$t.txt | tr '\n' ' ' | cut -c1-400)"
+            fi
+          done
           [ -f results/pgtap.txt ] && grep -E '^Files=|^Result' results/pgtap.txt || true
           failed=""
           for s in "migrate:${{ steps.migrate.outcome }}" "pgtap:${{ steps.pgtap.outcome }}" "integration:${{ steps.integration.outcome }}" "browser:${{ steps.browser.outcome }}" "backup:${{ steps.backup.outcome }}" "preview:${{ steps.preview.outcome }}"; do

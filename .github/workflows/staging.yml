@@ -1,11 +1,14 @@
-# Manual staging jobs. Runs only when started by hand (Actions → Staging → Run workflow) and only with
-# the secrets of the GitHub environment "staging". It never reads production secrets.
+# Manual staging jobs, started by pushing a tag staging-<action>-<anything> (for example
+# staging-check-1), or from Actions → Staging → Run workflow once this file is on the default branch.
+# Uses only the secrets of the GitHub environment "staging"; it never reads production secrets.
 #   check   – prove the secrets point at a non-production project and show its state
 #   migrate – apply every migration to the staging project, mark it staging, run the verify script
 #   test    – run the database, integration and browser suites against staging
 name: Staging
 
 on:
+  push:
+    tags: ["staging-check-*", "staging-migrate-*", "staging-test-*"]
   workflow_dispatch:
     inputs:
       action:
@@ -33,6 +36,7 @@ jobs:
       KAKYAH_TEST_SERVICE_KEY: ${{ secrets.STAGING_SERVICE_ROLE_KEY }}
       KAKYAH_PRODUCTION_SUPABASE_HOST: ${{ vars.KAKYAH_PRODUCTION_SUPABASE_HOST }}
       KAKYAH_TEST_TARGET: staging
+      ACTION: ${{ inputs.action || (startsWith(github.ref_name, 'staging-migrate-') && 'migrate') || (startsWith(github.ref_name, 'staging-test-') && 'test') || 'check' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -44,13 +48,13 @@ jobs:
         run: node scripts/staging/guard.mjs
 
       - name: State of the staging database
-        if: inputs.action == 'check'
+        if: env.ACTION == 'check'
         run: |
           psql "$STAGING_DB_URL" -At -c "select 'migrations applied: ' || count(*) from supabase_migrations.schema_migrations" || echo "no migrations yet"
           psql "$STAGING_DB_URL" -At -c "select 'environment: ' || kind from public.deployment_environment" || echo "no environment marker yet"
 
       - name: Apply migrations
-        if: inputs.action == 'migrate'
+        if: env.ACTION == 'migrate'
         run: |
           npx supabase db push --remote="$STAGING_DB_URL" --include-all --yes
           psql "$STAGING_DB_URL" -f scripts/staging/mark-fresh-staging.sql
@@ -58,12 +62,12 @@ jobs:
           if grep -q '|f$' verify.txt; then echo "verify-phase3b found a failing check"; exit 1; fi
 
       - name: Database tests (pgTAP)
-        if: inputs.action == 'test'
+        if: env.ACTION == 'test'
         run: |
           psql "$STAGING_DB_URL" -f scripts/staging/require-staging.sql
           npx supabase test db --remote="$STAGING_DB_URL"
       - name: Build the app against staging
-        if: inputs.action == 'test'
+        if: env.ACTION == 'test'
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.STAGING_ANON_KEY }}
@@ -74,12 +78,12 @@ jobs:
           (npx next start -p 3100 > next.log 2>&1 &)
           sleep 8
       - name: Integration tests
-        if: inputs.action == 'test'
+        if: env.ACTION == 'test'
         env:
           KAKYAH_TEST_APP_URL: http://127.0.0.1:3100
         run: npm run test:integration
       - name: Browser tests
-        if: inputs.action == 'test'
+        if: env.ACTION == 'test'
         env:
           KAKYAH_TEST_APP_URL: http://127.0.0.1:3100
           KAKYAH_TEST_MAIL_URL: none
@@ -87,7 +91,7 @@ jobs:
           SCREENSHOT_DIR: staging-screenshots
         run: npm run test:e2e
       - uses: actions/upload-artifact@v4
-        if: always() && inputs.action == 'test'
+        if: always() && env.ACTION == 'test'
         with:
           name: staging-screenshots
           path: staging-screenshots

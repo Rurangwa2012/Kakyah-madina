@@ -174,6 +174,8 @@ export interface GroupOrder {
   vat_amount_halalas: number;
   revenue_date: string;
   cancel_reason: string;
+  /** Refundable security deposit currently held (Phase 3B); not part of paid_halalas. */
+  security_deposit_held_halalas?: number;
   cashier_id: string;
   cashier_name: string;
   created_at: number;
@@ -233,6 +235,8 @@ export interface Expense {
   created_by: string;
   created_by_name: string;
   created_at: number;
+  /** Phase 3B: pending until someone else approves it in Finance; legacy for older rows. */
+  approval_status?: "pending" | "approved" | "rejected" | "legacy";
 }
 
 export interface AuditLog {
@@ -368,7 +372,7 @@ export interface PaymentRecord {
   amount_halalas: number;
   payment_method: PaymentMethod;
   direction: "in" | "out";
-  kind: "sale" | "group_deposit" | "group_payment" | "refund";
+  kind: "sale" | "group_deposit" | "group_payment" | "refund" | "security_deposit";
   transaction_reference: string;
   recorded_by_name: string;
   business_date: string;

@@ -1,5 +1,6 @@
 import { financeMessages } from "@/i18n/finance";
 import { groupMessages } from "@/i18n/group";
+import { ledgerMessages } from "@/i18n/ledger";
 
 export type Locale = "en" | "ar" | "ms";
 
@@ -404,6 +405,7 @@ export const messages = {
     },
     fin: financeMessages.en,
     grp: groupMessages.en,
+    led: ledgerMessages.en,
   },
   ar: {
     mada: "مدى",
@@ -799,6 +801,7 @@ export const messages = {
     },
     fin: financeMessages.ar,
     grp: groupMessages.ar,
+    led: ledgerMessages.ar,
   },
   ms: {
     mada: "MADA",
@@ -1194,6 +1197,7 @@ export const messages = {
     },
     fin: financeMessages.ms,
     grp: groupMessages.ms,
+    led: ledgerMessages.ms,
   },
 } as const;
 

@@ -2,10 +2,20 @@
 
 import { businessName } from "@/utils/businessName";
 import { useEffect, useMemo, useState } from "react";
-import { WorkspacePage } from "@/components/WorkspaceGate";
+import Link from "next/link";
 import { FinancialSummary } from "@/components/FinancialSummary";
-import { PendingModule } from "@/components/PendingModule";
-import { Card, PageHeader } from "@/components/ui";
+import { Card } from "@/components/ui";
+import {
+  Amount,
+  ErrorText,
+  FinanceSection,
+  ReportStatus,
+  ScopeFilters,
+  accountName,
+  errorMessage,
+  useLedgerScope,
+} from "@/components/finance/ledgerUi";
+import { getDashboard, type Dashboard } from "@/services/ledger";
 import { useAccess } from "@/hooks/useAccess";
 import { useI18n } from "@/i18n/I18nProvider";
 import {
@@ -21,16 +31,126 @@ import { rangeForFilter, toDateKey, type DateFilter } from "@/utils/date";
 import { formatSar } from "@/utils/money";
 
 export default function FinancePage() {
+  const { t } = useI18n();
   return (
-    <WorkspacePage workspace="finance">
+    <FinanceSection need={[]} title={t("grp.finance.title")} subtitle={t("led.overview.subtitle")}>
+      <LedgerOverview />
       <Finance />
-    </WorkspacePage>
+    </FinanceSection>
+  );
+}
+
+/** General ledger at a glance for the chosen legal entity (Phase 3B). */
+function LedgerOverview() {
+  const { t, locale } = useI18n();
+  const scope = useLedgerScope();
+  const [data, setData] = useState<Dashboard | null>(null);
+  const [error, setError] = useState("");
+  const entityId = scope.entity?.id;
+  const businessId = scope.business?.id ?? null;
+  const canSee = Boolean(scope.entity?.can.includes("finance.reports") || scope.business?.can.includes("finance.reports") ||
+    scope.entity?.businesses.some((b) => b.can.includes("finance.reports")));
+  useEffect(() => {
+    setData(null);
+    if (!entityId || !canSee) return;
+    getDashboard(entityId, businessId)
+      .then((d) => {
+        setData(d);
+        setError("");
+      })
+      .catch((err) => setError(errorMessage(err)));
+  }, [entityId, businessId, canSee]);
+  if (!scope.data) return <ScopeFilters scope={scope} withBranch={false} />;
+  if (scope.data.entities.length === 0) return <ScopeFilters scope={scope} withBranch={false} />;
+  const queueProblems = (data?.queue.failed ?? 0) + (data?.queue.blocked ?? 0);
+  return (
+    <section className="space-y-3" data-testid="ledger-overview">
+      <h3 className="font-display text-xl">{t("led.overview.title")}</h3>
+      <ScopeFilters scope={scope} withBranch={false} />
+      <ErrorText error={error} />
+      {scope.entity && !scope.entity.ledger_start_date ? (
+        <Card className="border-2 border-[var(--gold)] bg-[#fff6dc]" data-testid="ledger-inactive">
+          <p className="font-semibold">{t("led.overview.inactive")}</p>
+          <p className="mt-1 text-sm text-[var(--muted)]">{t("led.overview.inactiveHint")}</p>
+        </Card>
+      ) : null}
+      {data ? (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-semibold">{t("led.overview.thisMonth")}</p>
+            <ReportStatus status={data.month_status} />
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {(
+              [
+                ["led.pnl.netRevenue", data.month.net_revenue],
+                ["led.pnl.grossProfit", data.month.gross_profit],
+                ["led.pnl.operatingExpenses", data.month.operating_expenses],
+                ["led.pnl.netResult", data.month.net_result],
+              ] as Array<[string, number]>
+            ).map(([label, value]) => (
+              <Card key={label}>
+                <p className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">{t(label)}</p>
+                <p className="font-display mt-1 text-2xl">
+                  <Amount value={value} />
+                </p>
+              </Card>
+            ))}
+          </div>
+          <div className="grid gap-3 lg:grid-cols-3">
+            <Card>
+              <p className="text-sm font-semibold">{t("led.overview.cash")}</p>
+              <ul className="mt-2 space-y-1 text-sm">
+                {data.cash.map((c) => (
+                  <li key={c.code} className="flex justify-between gap-2">
+                    <span>
+                      {c.code} {accountName(c, locale)}
+                    </span>
+                    <Amount value={c.balance} />
+                  </li>
+                ))}
+              </ul>
+            </Card>
+            <Card className={queueProblems > 0 ? "border-2 border-red-300" : undefined} data-testid="ledger-queue">
+              <p className="text-sm font-semibold">{t("led.overview.queue")}</p>
+              <p className="mt-2 text-sm">
+                {t("led.overview.queueCounts", {
+                  posted: data.queue.posted ?? 0,
+                  failed: data.queue.failed ?? 0,
+                  blocked: data.queue.blocked ?? 0,
+                })}
+              </p>
+              {queueProblems > 0 ? (
+                <Link href="/finance/periods#queue" className="mt-2 inline-block text-sm font-semibold text-[var(--spice)] underline">
+                  {t("led.overview.queueOpen")}
+                </Link>
+              ) : null}
+            </Card>
+            <Card>
+              <p className="text-sm font-semibold">{t("led.overview.waiting")}</p>
+              <ul className="mt-2 space-y-1 text-sm">
+                <li>
+                  <Link href="/finance/journals" className="underline">
+                    {t("led.overview.pendingJournals", { count: data.pending_journals })}
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/finance/expenses" className="underline">
+                    {t("led.overview.pendingExpenses", { count: data.pending_expenses })}
+                  </Link>
+                </li>
+              </ul>
+            </Card>
+          </div>
+        </>
+      ) : null}
+    </section>
   );
 }
 
 type Scope = { kind: "business"; id: string; full: boolean } | { kind: "consolidated" };
 
-/** Finance workspace foundation: existing reports per authorised business; the ledger is Phase 3. */
+/** Operational figures per authorised business (from sales records, not from the ledger). */
 function Finance() {
   const { t, locale } = useI18n();
   const { access, canGroup } = useAccess();
@@ -43,7 +163,7 @@ function Finance() {
         scope: { kind: "business", id: b.id, full: b.permissions.includes("finance.reports") },
       }));
     if (canGroup("finance.consolidated")) {
-      list.push({ key: "consolidated", label: t("grp.finance.consolidated"), scope: { kind: "consolidated" } });
+      list.push({ key: "consolidated", label: t("led.combined.label"), scope: { kind: "consolidated" } });
     }
     return list;
   }, [access.businesses, canGroup, t, locale]);
@@ -55,8 +175,9 @@ function Finance() {
   const current = options.find((o) => o.key === selected) ?? options[0];
 
   return (
-    <div className="space-y-5">
-      <PageHeader title={t("grp.finance.title")} subtitle={t("grp.finance.subtitle")} />
+    <section className="space-y-3">
+      <h3 className="font-display text-xl">{t("led.overview.operational")}</h3>
+      <p className="text-sm text-[var(--muted)]">{t("led.overview.operationalHint")}</p>
       <div className="flex flex-wrap items-end gap-3">
         <div className="min-w-64">
           <label htmlFor="finance-scope">{t("grp.finance.scope")}</label>
@@ -87,8 +208,7 @@ function Finance() {
         </div>
       </div>
       {current ? <ScopeView scope={current.scope} from={from} to={to} /> : null}
-      <PendingModule phase={3} items={["grp.finance.p1", "grp.finance.p2", "grp.finance.p3", "grp.finance.p4", "grp.finance.p5", "grp.finance.p6"]} />
-    </div>
+    </section>
   );
 }
 
@@ -203,7 +323,7 @@ function Consolidated({ data }: { data: ConsolidatedReport }) {
           </tfoot>
         </table>
       </div>
-      <p className="mt-3 text-xs text-[var(--muted)]">{t("grp.finance.consolidatedNote")}</p>
+      <p className="mt-3 text-xs text-[var(--muted)]">{t("grp.finance.consolidatedNote")} {t("led.combined.note")}</p>
     </Card>
   );
 }

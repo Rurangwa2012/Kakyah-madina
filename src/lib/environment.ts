@@ -21,3 +21,11 @@ export function environmentBanner(
   if (build === "production") return null;
   return build;
 }
+
+/**
+ * A non-production build (local or staging) must never work against a database marked production.
+ * Used by the screens (full-page block) and by the server routes that hold the service role.
+ */
+export function blocksProductionData(build: AppEnvironment, database: AppEnvironment | null): boolean {
+  return build !== "production" && database === "production";
+}

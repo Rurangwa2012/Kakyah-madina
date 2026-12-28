@@ -12,6 +12,7 @@ import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { WorkspaceSwitcher } from "@/components/WorkspaceSwitcher";
 import { getSettings } from "@/services/catalog";
 import type { WorkspaceId } from "@/services/access";
+import { visibleFinanceSections } from "@/components/finance/sections";
 
 interface NavItem {
   href: string;
@@ -20,7 +21,7 @@ interface NavItem {
 }
 
 function useNav(workspace: WorkspaceId): NavItem[] {
-  const { can, canGroup } = useAccess();
+  const { can, canGroup, access } = useAccess();
   const { profile } = useAuth();
   if (workspace === "restaurant") {
     const admin = can("restaurant", "restaurant.admin");
@@ -55,6 +56,10 @@ function useNav(workspace: WorkspaceId): NavItem[] {
       { href: "/admin/settings", key: "grp.nav.groupSettings", show: canGroup("group.businesses") },
       { href: "/admin/security", key: "grp.nav.security" },
     ];
+  }
+  if (workspace === "finance") {
+    const has = (code: string) => canGroup(code) || access.businesses.some((b) => b.permissions.includes(code));
+    return visibleFinanceSections(has).map((s) => ({ href: s.href, key: s.key }));
   }
   return [{ href: `/${workspace}`, key: `grp.nav.${workspace}Home` }];
 }
@@ -96,7 +101,7 @@ export function AppShell({ workspace, children }: { workspace: WorkspaceId; chil
           className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-1 md:flex-col md:overflow-y-auto md:px-4"
         >
           {nav.map((item) => {
-            const active = pathname === item.href || (item.href !== "/admin" && pathname?.startsWith(`${item.href}/`));
+            const active = pathname === item.href || (item.href !== "/admin" && item.href !== "/finance" && pathname?.startsWith(`${item.href}/`));
             return (
               <Link
                 key={item.href}

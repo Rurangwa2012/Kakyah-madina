@@ -12,6 +12,7 @@ import {
   listShifts,
   openShift,
   recordCashMovement,
+  type TransferAccount,
   reviewShift,
   type CashMovement,
   type Shift,
@@ -41,6 +42,7 @@ function ShiftsView() {
   const [moveType, setMoveType] = useState<"cash_in" | "cash_out">("cash_in");
   const [moveSar, setMoveSar] = useState("0");
   const [reason, setReason] = useState("");
+  const [moveAccount, setMoveAccount] = useState<TransferAccount>("safe");
   const [message, setMessage] = useState("");
   const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
 
@@ -82,7 +84,7 @@ function ShiftsView() {
   async function onMove(event: FormEvent) {
     event.preventDefault();
     try {
-      await recordCashMovement(moveType, sarToHalalas(Number(moveSar)), reason);
+      await recordCashMovement(moveType, sarToHalalas(Number(moveSar)), reason, moveAccount);
       setReason("");
       await refresh();
     } catch (err) {
@@ -137,6 +139,13 @@ function ShiftsView() {
                 <option value="cash_out">{t("shifts.cashOut")}</option>
               </select>
               <input type="number" min={0} step="0.01" value={moveSar} onChange={(e) => setMoveSar(e.target.value)} />
+              <select aria-label={t("led.transfer.label")} value={moveAccount} onChange={(e) => setMoveAccount(e.target.value as TransferAccount)}>
+                {(["safe", "bank", "owner_capital", "owner_drawings"] as TransferAccount[]).map((a) => (
+                  <option key={a} value={a}>
+                    {t(`led.transfer.${a}`)}
+                  </option>
+                ))}
+              </select>
               <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t("shifts.reason")} />
               <Button type="submit">{t("save")}</Button>
             </form>

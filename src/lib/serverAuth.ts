@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { getSupabaseAnonKey, getSupabaseUrl } from "@/lib/supabase";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
+import { blocksProductionData, buildEnvironment, type AppEnvironment } from "@/lib/environment";
 
 /**
  * Server-route helpers. Permission questions are asked AS THE CALLER (their own token),
@@ -41,6 +42,10 @@ export async function authenticate(
     admin = getSupabaseAdmin();
   } catch {
     return NextResponse.json({ error: "Server is not configured." }, { status: 500 });
+  }
+  const { data: marker } = await admin.rpc("app_environment");
+  if (blocksProductionData(buildEnvironment(), (marker as AppEnvironment | null) ?? null)) {
+    return NextResponse.json({ error: "This test deployment is connected to the production database and is blocked." }, { status: 503 });
   }
   const { data, error } = await admin.auth.getUser(token);
   if (error || !data.user) return NextResponse.json({ error: "Invalid session." }, { status: 401 });

@@ -27,18 +27,23 @@ export async function createExpense(
   actor: AppUser,
   idempotencyKey: string = crypto.randomUUID(),
   shiftId: string | null = null,
+  tax: { vat_halalas?: number; tax_invoice_ref?: string; supplier_name?: string } = {},
 ): Promise<void> {
-  const { error } = await getSupabase().rpc("record_expense", {
+  void actor;
+  // Phase 3B: recorded at once (drawer cash has left), approved afterwards in Finance.
+  const { error } = await getSupabase().rpc("record_market_expense", {
     p_category: input.category,
     p_description: input.description,
     p_amount_halalas: Math.round(input.amount_halalas),
     p_payment_method: input.payment_method,
     p_date_key: input.date_key,
+    p_vat_halalas: Math.round(tax.vat_halalas ?? 0),
+    p_tax_invoice_ref: tax.tax_invoice_ref ?? "",
+    p_supplier_name: tax.supplier_name ?? "",
     p_idempotency_key: idempotencyKey,
     p_shift_id: shiftId,
   });
   throwIfError(error);
-  void actor;
 }
 
 export function listenAuditLogs(cb: (rows: AuditLog[]) => void): Unsubscribe {

@@ -124,15 +124,20 @@ export async function closeShift(actualCashHalalas: number, note: string): Promi
   throwIfError(error);
 }
 
+export type TransferAccount = "safe" | "bank" | "owner_capital" | "owner_drawings";
+
+/** Cash into or out of the drawer; `account` says where it comes from or goes (Phase 3B ledger). */
 export async function recordCashMovement(
   type: "cash_in" | "cash_out",
   amountHalalas: number,
   reason: string,
+  account: TransferAccount = "safe",
 ): Promise<void> {
-  const { error } = await getSupabase().rpc("record_cash_movement", {
+  const { error } = await getSupabase().rpc("record_cash_transfer", {
     p_type: type,
     p_amount_halalas: Math.round(amountHalalas),
     p_reason: reason,
+    p_transfer_account: account,
   });
   throwIfError(error);
 }

@@ -5,7 +5,14 @@ import { Button, Card } from "@/components/ui";
 import { RefundForm, RefundList, reservedRefunds } from "@/components/RefundPanel";
 import { useAccess } from "@/hooks/useAccess";
 import { useI18n } from "@/i18n/I18nProvider";
-import { cancelGroupOrder, completeGroupOrder, listGroupPayments, recordGroupPayment } from "@/services/orders";
+import {
+  cancelGroupOrder,
+  completeGroupOrder,
+  listGroupPayments,
+  recordGroupPayment,
+  recordSecurityDeposit,
+  returnSecurityDeposit,
+} from "@/services/orders";
 import { formatDateTime } from "@/utils/date";
 import { formatSar, sarToHalalas } from "@/utils/money";
 import { PAYMENT_METHODS, type GroupOrder, type PaymentMethod, type PaymentRecord, type Refund } from "@/types";
@@ -98,7 +105,10 @@ export function GroupOrderPanel({
             <tr key={row.id} className="border-t border-[var(--line)]">
               <td className="py-1">{formatDateTime(row.created_at)}</td>
               <td className="py-1">{row.direction === "out" ? "−" : ""}{formatSar(row.amount_halalas)}</td>
-              <td className="py-1">{t(row.payment_method)}</td>
+              <td className="py-1">
+                {t(row.payment_method)}
+                {row.kind === "security_deposit" ? <span className="ms-1 rounded bg-[var(--paper)] px-1.5 text-xs">{t("led.deposit.badge")}</span> : null}
+              </td>
               <td className="py-1">{row.transaction_reference}</td>
               <td className="py-1">{row.recorded_by_name}</td>
             </tr>
@@ -175,7 +185,70 @@ export function GroupOrderPanel({
           />
         </div>
       ) : null}
+      <SecurityDeposit order={order} busy={busy} run={run} canReturn={can("restaurant", "restaurant.refund.approve")} />
       <RefundList refunds={orderRefunds} />
     </Card>
+  );
+}
+
+/** Refundable security deposit: kept apart from payments for the food (no VAT, no revenue). */
+function SecurityDeposit({
+  order,
+  busy,
+  run,
+  canReturn,
+}: {
+  order: GroupOrder;
+  busy: boolean;
+  run: (action: () => Promise<void>) => Promise<void>;
+  canReturn: boolean;
+}) {
+  const { t } = useI18n();
+  const held = order.security_deposit_held_halalas ?? 0;
+  const [amount, setAmount] = useState("");
+  const [method, setMethod] = useState<PaymentMethod>("cash");
+  const [text, setText] = useState("");
+  const key = useRef(crypto.randomUUID());
+  if (order.status === "cancelled" && held === 0) return null;
+  const submit = (giveBack: boolean) =>
+    void run(async () => {
+      const value = sarToHalalas(Number(amount));
+      if (giveBack) await returnSecurityDeposit(order, value, method, text, key.current);
+      else await recordSecurityDeposit(order, value, method, text, key.current);
+      key.current = crypto.randomUUID();
+      setAmount("");
+      setText("");
+    });
+  return (
+    <div className="mt-4 rounded-xl bg-[var(--paper)] p-3" data-testid="security-deposit">
+      <h4 className="font-semibold">{t("led.deposit.title")}</h4>
+      <p className="text-sm">
+        {t("led.deposit.held")}: {formatSar(held)}
+      </p>
+      <p className="text-xs text-[var(--muted)]">{t("led.deposit.hint")}</p>
+      <div className="mt-2 grid gap-2 md:grid-cols-4">
+        <input aria-label={t("fin.group.amount")} placeholder={t("fin.group.amount")} type="number" min={0.01} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />
+        <select aria-label={t("fin.purchase.method")} value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)}>
+          {PAYMENT_METHODS.map((m) => (
+            <option key={m} value={m}>
+              {t(m)}
+            </option>
+          ))}
+        </select>
+        <input aria-label={t("led.deposit.note")} placeholder={t("led.deposit.note")} value={text} onChange={(e) => setText(e.target.value)} />
+        <div className="flex gap-2">
+          {order.status !== "cancelled" ? (
+            <Button variant="ghost" disabled={busy || !(Number(amount) > 0)} onClick={() => submit(false)}>
+              {t("led.deposit.take")}
+            </Button>
+          ) : null}
+          {canReturn && held > 0 ? (
+            <Button variant="ghost" disabled={busy || !(Number(amount) > 0) || text.trim().length < 3} onClick={() => submit(true)}>
+              {t("led.deposit.return")}
+            </Button>
+          ) : null}
+        </div>
+      </div>
+    </div>
   );
 }

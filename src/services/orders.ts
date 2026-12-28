@@ -197,6 +197,30 @@ export async function recordGroupPayment(input: {
   throwIfError(error);
 }
 
+/** A refundable security deposit: held as a liability, never revenue and never VAT (Phase 3B). */
+export async function recordSecurityDeposit(order: GroupOrder, amountHalalas: number, method: PaymentMethod, reference: string, idempotencyKey: string): Promise<void> {
+  const { error } = await getSupabase().rpc("record_security_deposit", {
+    p_group_order_id: order.id,
+    p_amount_halalas: Math.round(amountHalalas),
+    p_method: method,
+    p_reference: reference,
+    p_idempotency_key: idempotencyKey,
+  });
+  throwIfError(error);
+}
+
+/** Returns all or part of the security deposit held (refund approval permission). */
+export async function returnSecurityDeposit(order: GroupOrder, amountHalalas: number, method: PaymentMethod, reason: string, idempotencyKey: string): Promise<void> {
+  const { error } = await getSupabase().rpc("return_security_deposit", {
+    p_group_order_id: order.id,
+    p_amount_halalas: Math.round(amountHalalas),
+    p_method: method,
+    p_reason: reason,
+    p_idempotency_key: idempotencyKey,
+  });
+  throwIfError(error);
+}
+
 /** Marks the order fulfilled; revenue is recognised on this date (once). */
 export async function completeGroupOrder(order: GroupOrder): Promise<void> {
   const { error } = await getSupabase().rpc("complete_group_order", { p_group_order_id: order.id });

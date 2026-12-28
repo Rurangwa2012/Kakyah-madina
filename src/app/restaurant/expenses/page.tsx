@@ -30,6 +30,9 @@ function ExpensesView() {
     payment_method: "cash" as PaymentMethod,
     date_key: toDateKey(),
     shift_id: "",
+    vat: 0,
+    tax_invoice_ref: "",
+    supplier_name: "",
   });
   const [openShifts, setOpenShifts] = useState<Shift[]>([]);
   const [error, setError] = useState("");
@@ -59,9 +62,10 @@ function ExpensesView() {
         profile,
         idempotency.current,
         form.payment_method === "cash" && form.shift_id ? form.shift_id : null,
+        { vat_halalas: sarToHalalas(form.vat), tax_invoice_ref: form.tax_invoice_ref, supplier_name: form.supplier_name },
       );
       idempotency.current = crypto.randomUUID();
-      setForm({ ...form, description: "", amount: 0, shift_id: "" });
+      setForm({ ...form, description: "", amount: 0, shift_id: "", vat: 0, tax_invoice_ref: "", supplier_name: "" });
     } catch (err) {
       setError(err instanceof Error ? err.message : t("somethingWrong"));
     }
@@ -116,6 +120,28 @@ function ExpensesView() {
             </select>
           ) : null}
           <input type="date" value={form.date_key} onChange={(e) => setForm({ ...form, date_key: e.target.value })} />
+          <input
+            placeholder={t("led.exp.supplier")}
+            aria-label={t("led.exp.supplier")}
+            value={form.supplier_name}
+            onChange={(e) => setForm({ ...form, supplier_name: e.target.value })}
+          />
+          <input
+            placeholder={t("led.exp.invoice")}
+            aria-label={t("led.exp.invoice")}
+            value={form.tax_invoice_ref}
+            onChange={(e) => setForm({ ...form, tax_invoice_ref: e.target.value })}
+          />
+          <input
+            type="number"
+            step="0.01"
+            min="0"
+            placeholder={t("led.exp.vatIncluded")}
+            aria-label={t("led.exp.vatIncluded")}
+            value={form.vat || ""}
+            onChange={(e) => setForm({ ...form, vat: Number(e.target.value) })}
+          />
+          <p className="text-xs text-[var(--muted)] md:col-span-3">{t("led.exp.recordHint")}</p>
           <Button type="submit">{t("expenses.save")}</Button>
           {error ? <p className="text-sm text-red-700 md:col-span-3">{error}</p> : null}
         </form>
@@ -131,6 +157,7 @@ function ExpensesView() {
                 t("expenses.amount"),
                 t("expenses.method"),
                 t("expenses.by"),
+                t("led.col.status"),
               ].map((h) => (
                 <th key={h} className="px-3 py-3">
                   {h}
@@ -147,6 +174,7 @@ function ExpensesView() {
                 <td className="px-3 py-3">{formatSar(row.amount_halalas)}</td>
                 <td className="px-3 py-3">{t(row.payment_method)}</td>
                 <td className="px-3 py-3">{row.created_by_name}</td>
+                <td className="px-3 py-3">{t(`led.expStatus.${row.approval_status ?? "legacy"}`)}</td>
               </tr>
             ))}
           </tbody>

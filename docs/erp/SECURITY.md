@@ -58,6 +58,19 @@ Last updated: 2026-12-19 (Phase 2, branch `erp/phase-2-central-administration`).
 | Tests could be pointed at a production database by mistake | `deployment_environment` marker; suites refuse anything but local/staging; production refuses synthetic accounts | pgTAP 004 E1–E4; integration setup |
 | Hard-coded production URL in `.env.example` | Placeholder | review |
 
+## Added in Phase 3B
+
+| Risk | Control | Proven by |
+| --- | --- | --- |
+| Ledger tampering | Journal tables have no client write grant; update, delete and truncate refused by triggers for every database role; corrections only by reversal | pgTAP 005 L, J; verify-phase3b.sql |
+| Unbalanced or duplicate postings | Deferred balance trigger; unique idempotency key `source_type:source_id:event`; queue retries reuse the key | pgTAP 005 D; integration (5× repeat, parallel retries) |
+| Accounting failure blocking a sale | Posting runs after the sale in a protected block; failures become `failed`/`blocked` queue rows | integration "broken mapping keeps the sale and recovers" |
+| One person posting and approving | Maker–checker on journals, expenses, reopen, distributions | pgTAP 005 J, E, PC, IN; browser second-controller steps |
+| Cross-business reading | Every ledger function filters by `ledger_readable_businesses()` | pgTAP 005 L; integration laundry accountant |
+| Spreadsheet formula injection in exports | Every CSV cell quoted; leading `= + - @` neutralised; every export logged | unit ledger-ui; integration export logged |
+| Evidence files readable by others | Private `finance-evidence` bucket, per-business folder policy, 120-second signed links | pgTAP 005 E |
+| Vercel preview builds reaching production data | Build guard `scripts/check-deploy-env.mjs` (prebuild) + runtime block when a non-production build sees a production database (screen and `/api/*` 503) | unit deploy-guard, environment |
+
 ## Remaining
 
 | Issue | Planned | Notes |
@@ -70,6 +83,9 @@ Last updated: 2026-12-19 (Phase 2, branch `erp/phase-2-central-administration`).
 | Service-role key was inside the uploaded ZIP | Owner action | Rotate in Supabase, update Vercel |
 | Supabase "Allow new users to sign up" | Owner action | Turn off; 1A makes sign-ups harmless either way |
 | Firebase web keys in old git history | Owner action | Public browser keys; delete the unused Firebase project |
+| `scripts/seed.ts` falls back to a hard-coded project URL; `next.config.ts` lists the image host | Small follow-up | Pre-existing; seed refuses production via the environment marker |
+| Staging Supabase project not yet created | Owner action ([STAGING.md](STAGING.md)) | Until then Vercel previews fail the build guard on purpose |
+| ZATCA Phase 2 not implemented; QR is not TLV | Separate proposal ([ZATCA_IMPLEMENTATION_PROPOSAL.md](ZATCA_IMPLEMENTATION_PROPOSAL.md)) | No compliance claim |
 
 ## Rules for new code
 

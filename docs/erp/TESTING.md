@@ -21,9 +21,9 @@ Never put production keys in `.env.local` on a development machine used for test
 | --- | --- | --- |
 | `npm run lint` / `npx tsc --noEmit` / `npm run build` | Static checks and production build | — |
 | `npm test` | Unit: VAT, halalas, receipt escaping and guards, Riyadh dates, translation completeness (also keys built from templates), environment indicator, translated names, independent recalculation of the posting-rule examples | — |
-| `npm run test:db` | pgTAP `supabase/tests/database/*.test.sql`: Phase 1A 45 + Phase 1B 78 + Phase 2 75 + Phase 3A 66 checks | local Supabase |
-| `npm run test:integration` | Real Auth/PostgREST/Storage + `/api/receipts` + `/api/employees` (18 Phase 1A + 12 Phase 1B + 18 Phase 2 tests) | local Supabase, app on `KAKYAH_TEST_APP_URL` for receipts |
-| `npm run test:e2e` | Chrome: `restaurant-smoke.mjs` (18 restaurant steps) then `group-smoke.mjs` (17 Phase 2 steps: login screens on 3 sizes and languages, switching, isolation by URL, admin screens, revoke, deactivate, password reset by email, phone/tablet; + 3 Phase 3A steps: environment banner and Preliminary badge, translated business name, cashier kept out of menu/dashboard/reports/expenses/reconciliation) | local Supabase (mail catcher on), built app running, Chrome |
+| `npm run test:db` | pgTAP `supabase/tests/database/*.test.sql`: Phase 1A 45 + Phase 1B 78 + Phase 2 75 + Phase 3A 66 + Phase 3B 112 checks | local Supabase |
+| `npm run test:integration` | Real Auth/PostgREST/Storage + `/api/receipts` + `/api/employees` (18 Phase 1A + 12 Phase 1B + 18 Phase 2 + 14 Phase 3B tests) | local Supabase, app on `KAKYAH_TEST_APP_URL` for receipts |
+| `npm run test:e2e` | Chrome: `restaurant-smoke.mjs` (18 restaurant steps) then `group-smoke.mjs` (17 Phase 2 steps: login screens on 3 sizes and languages, switching, isolation by URL, admin screens, revoke, deactivate, password reset by email, phone/tablet; + 3 Phase 3A steps: environment banner and Preliminary badge, translated business name, cashier kept out of menu/dashboard/reports/expenses/reconciliation) then `finance-smoke.mjs` (18 Phase 3B steps: ledger overview, drill-down, every report, logged CSV, reconciliation, expense and journal maker–checker, periods, settings, Arabic RTL, Malay phone, cashier denied) | local Supabase (mail catcher on), built app running, Chrome |
 | `npm run test:migration -- supabase/migrations/<file>.sql` | Loads synthetic data on the previous schema, records every row of every table, applies the migration; reports per table rows before/after/added/missing, business identifiers and halala totals. `ALLOW_CHANGED=a,b` lets named configuration tables gain rows (altered rows are printed) | local Supabase |
 
 Environment for integration / e2e:
@@ -175,3 +175,22 @@ and synthetic-account guard.
 
 Not tested automatically: a staging Supabase project and Vercel preview (not available), MFA code
 entry in a browser.
+
+### 2026-12-28 — Phase 3B (branch `erp/phase-3-central-finance`)
+
+Full run (`lint`, `tsc`, `build`, then every suite on a freshly reset local Supabase, synthetic data):
+
+| Suite | Result |
+| --- | --- |
+| Static: ESLint, TypeScript, production build | pass |
+| Unit (`npm test`) | 43 passed (32 earlier + 11 new: CSV safety, statement parser, finance sections, deploy guard, production-data block) |
+| pgTAP (`npm run test:db`) | 376 passed, 5 files (264 earlier + 112 new in `005_phase3b_ledger.test.sql`) |
+| Integration (`npm run test:integration`) | 62 passed (48 earlier + 14 new in `phase3b.test.ts`: 20 parallel sales with gap-free numbers, 5× repeated key, parallel retries, broken mapping keeps the sale and recovers, cashier/anon/laundry denied, maker–checker, self-escalation refused, TB/BS balanced, settlement not revenue, duplicate statement refused, export logged) |
+| Browser (`npm run test:e2e`) | restaurant 18, group 20, finance 18 — all passed |
+| Data preservation (`npm run test:migration`) | 202612280001 PASS (26 tables), 0002 PASS (27), 0003 PASS (28); no business record changed |
+| `scripts/db/verify-phase3b.sql` on a fresh migration | 10 of 10 ok |
+
+Total: 537 automated checks (the 382 earlier checks plus 155 new), all passing. Logs and screenshots:
+`/mnt/project-files/phase3b/`. A worked example (opening balances, sales, advances, completion,
+purchase, expense, settlement, COGS → TB, P&L, BS, VAT) is `worked-example.sql` there; it runs in a
+rolled-back transaction.

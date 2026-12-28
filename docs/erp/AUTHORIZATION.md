@@ -113,6 +113,32 @@ Old helpers keep working on top of this: `is_staff()` = `restaurant.sell`, `is_o
   Super Admin and Group Owner are locked.
 - Enabling "require MFA for administration" needs an MFA (aal2) session.
 
+## Phase 3B ledger permissions (no new permission codes)
+
+The ledger uses the ten `finance.*` permissions from 3A, checked per business; an entity-wide action
+(chart, mappings, VAT settings, statement import, period close) needs the permission through a group
+membership or in **every** active business of that legal entity (`ledger_entity_can`).
+
+| Action | Permission | Separation of duties |
+| --- | --- | --- |
+| Read ledger, reports, drill-down, exports (logged) | `finance.reports` (or `finance.summary` for the dashboard) | Only businesses where the person holds it; entity totals only with entity-wide access |
+| Prepare a journal, a reversal, retry the posting queue | `finance.journal.post` | — |
+| Approve any journal (manual, adjustment, opening, COGS, reversal) | `finance.adjustment.approve` | Never the preparer; MFA when required |
+| Edit chart, mappings, entity VAT status and cutoff | `finance.adjustment.approve`, entity-wide | — |
+| Record a market expense / attach evidence | drawer: restaurant selling + open shift; finance: `finance.expense.record` | — |
+| Approve or reject an expense | `finance.expense.approve` | Never the person who recorded it |
+| Expense limits and receipt rule | `business.settings` | — |
+| Import statements, match lines, bank deposits, reconcile accounts | `finance.payment.reconcile` | — |
+| Close a period | `finance.period.close`, entity-wide | Checklist must be complete |
+| Reopen a closed period | `finance.period.close`, entity-wide, for the request and the decision | Decided by someone other than the requester; reason required |
+| Investor agreements, distribution proposals | `finance.investor.manage` | — |
+| Approve a distribution | `finance.distribution.approve` | Never the proposer; closed period only |
+
+Cashiers hold none of these: every ledger table and function refuses them (pgTAP 005 L1–L4, integration).
+Nobody can change their own access (Phase 2 rule), so an accountant cannot widen their own scope
+(integration "self-escalation denied"). Sensitive finance permissions need MFA when the owner requires it
+(`admin_mfa_ok`, unchanged).
+
 ## Where isolation is enforced
 
 | Layer | How |

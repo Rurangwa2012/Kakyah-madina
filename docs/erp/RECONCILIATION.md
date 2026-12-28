@@ -1,6 +1,9 @@
-# Reconciliation (Phase 3 proposal)
+# Reconciliation (Phase 3B, implemented)
 
-Status: **PROPOSAL for owner and accountant review.** Hala and terminal reconciliation stays
+Status: **implemented in Phase 3B (local only): Finance → Reconciliation.** Statement import accepts a
+simple CSV (date, description, amount in SAR, reference) per source (bank, Hala, mada, Visa, other); the same
+file (SHA-256) cannot be imported twice; matches are suggested, confirmed by a person, and can be ignored with
+a reason. A period cannot close while clearing accounts or statement lines are unreconciled. Hala and terminal reconciliation stays
 **manual** first, as the owner decided. Nothing here connects to a payment provider's API, and no
 provider file format is assumed until the owner shares a real sample.
 

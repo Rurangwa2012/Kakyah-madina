@@ -1,6 +1,7 @@
-# Financial posting rules (Phase 3 proposal)
+# Financial posting rules (Phase 3B, implemented — provisional)
 
-Status: **PROPOSAL for owner and accountant review.** Accounts are from
+Status: **implemented in Phase 3B (2026-12-28, local only); accountant review pending.** Group deposits use
+**option B (VAT at receipt)** as the owner decided; option A is kept below only for reference. Accounts are from
 [CHART_OF_ACCOUNTS.md](CHART_OF_ACCOUNTS.md); in the database the rules use mapping keys, so the
 accountant can change accounts without code changes. Architecture: [ACCOUNTING.md](ACCOUNTING.md).
 
@@ -79,8 +80,8 @@ If the accountant chooses VAT at deposit (G1 option B), the VAT part is also rev
 **G1 Deposit or payment received before completion** (`record_group_payment`, kind
 `group_deposit`/`group_payment`): Dr payment account · Cr 2410 Customer deposits.
 
-- **Option A (current app behaviour):** all VAT at completion. Deposit = liability only.
-- **Option B (if the accountant confirms the advance-payment time-of-supply rule applies):** VAT on
+- **Option A (not used):** all VAT at completion. Deposit = liability only.
+- **Option B (implemented, owner decision 2026-12-28 — Saudi tax point):** VAT on
   each deposit when received: Dr payment account · Cr 2410 (ex-VAT part) · Cr 2310 (VAT part); at
   completion only the VAT not yet declared is posted.
 
@@ -209,3 +210,23 @@ only by an approved rule. **M4 VAT return**: Dr 2310 · Cr 1410 · Cr/Dr 2320 fo
 Opening balances, salaries, allocations, depreciation, COGS, investor distributions and corrections
 are approved journals entered by people with the right permission (ACCOUNTING.md §7). The system
 proposes figures with their working; a person approves them.
+
+## 5. Phase 3B additions (implemented)
+
+| Event | Debit | Credit |
+| --- | --- | --- |
+| Security deposit received | payment account | 2440 Refundable security deposits |
+| Security deposit returned | 2440 | payment account |
+| Drawer → safe / bank / owner (cash out) | 1120 safe, 1150 bank, 3100 capital or 3200 drawings | 1110 drawer (no revenue, no expense); cash in is the mirror |
+| Bank deposit of safe cash | 1150 bank | 1120 safe |
+| Market expense (drawer) | expense.<category> (+ 1410 input VAT only if a tax invoice reference is given) | 1110 drawer |
+| Expense rejected after posting | 6920 Expenses under review | expense account (ex-VAT); never deleted, the accountant decides the follow-up |
+| Settlement report (Hala, mada, Visa) | 1150 bank (net) + 6410 fees | 1210/1211/1212 clearing (gross) — never revenue |
+| Advance refund | 2410 (ex-VAT part) + 2310 (VAT part) | 2420 Refunds payable, then payment account on payout |
+| Month-end COGS | 5110 Cost of goods sold | 1310 Inventory |
+| Approved distribution | 3300 Retained earnings | 2510 Profit distributions payable (a payable, never a payment) |
+
+Examples from the database tests (`005_phase3b_ledger.test.sql`, synthetic):
+advance 50,000 → `1110 D 50000 · 2410 C 43478 · 2310 C 6522`; completion of the 120,000 order →
+`1230 D 50000 · 2410 D 60869 · 4120 C 104348 · 2310 C 6521`; settlement 3,000 with 24 fee →
+`1150 D 2976 · 6410 D 24 · 1210 C 3000`.

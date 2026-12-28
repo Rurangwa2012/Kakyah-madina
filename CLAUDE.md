@@ -30,9 +30,10 @@ Never rebuild from scratch; extend what exists.
 
 0 Assessment (done) · 1A Critical security (done, provisionally approved) · 1B Financial
 integrity (done, provisionally approved) · 2 Central administration: businesses, memberships,
-workspaces (done, provisionally approved) · 3A Pre-finance hardening and accounting design (done on
-branch `erp/phase-3-central-finance`, awaiting approval) · 3B Ledger, posting, expenses, cash ·
-3C Finance dashboard, reports, dry runs · 4 Restaurant operations and kitchen production · 5 Catering · 6 Laundry ·
+workspaces (done, provisionally approved) · 3A Pre-finance hardening and accounting design (done,
+design conditionally approved 2026-12-28) · 3B Ledger, posting, reports, reconciliation, periods,
+investors (done on branch `erp/phase-3-central-finance`, **awaiting approval**) · 3C Historical dry
+runs and accountant review · 4 Restaurant operations and kitchen production · 5 Catering · 6 Laundry ·
 7 Integration and staging review · 8 Production release. Do not start a phase without the owner's
 explicit approval.
 
@@ -97,6 +98,24 @@ explicit approval.
   investor terms, legal entities or VAT numbers. No ZATCA compliance claims.
 - Figures are "Preliminary" until their period is closed and reconciled
   (`docs/erp/RECONCILIATION.md`); only then "Reconciled" / "Accounting profit".
+- Phase 3B (built): posting happens in `ledger_process_event` from `posting_events` (captured by
+  triggers, processed at commit, errors swallowed). New money events need a `ledger_capture` trigger
+  and a `when '<source_type>'` branch in `ledger_build_event`; never call `ledger_post` from the UI.
+  Manual entries only through `ledger_prepare_journal` / `ledger_prepare_reversal` +
+  `ledger_approve_journal` by another person. Journal tables are immutable; never add an update path.
+- The ledger is OFF until a business has `legal_entity_id` and its entity has `ledger_start_date`.
+  Never set either in production without the owner's explicit approval and verified details.
+- VAT on customer advances is posted at receipt (Saudi tax point); completion posts only the remaining
+  VAT. Security deposits (2440) are never advances (2410) or revenue. Settlements and cash transfers
+  are never revenue or expense. COGS = periodic weighted average via `ledger_propose_cogs`.
+- Maker–checker everywhere: journals, expenses, period reopening, distributions. Distributions only
+  from a closed period. Combined views are "management view — not consolidated financial statements".
+- Every export goes through `ledger_log_export` first; CSV through `toCsv` (formula-safe).
+- Finance screens: `src/app/finance/*` with `FinanceSection`, `useLedgerScope`, `ScopeFilters`
+  (`src/components/finance/ledgerUi.tsx`); strings in `src/i18n/ledger.ts` (en, ar, ms).
+- Preview builds: `scripts/check-deploy-env.mjs` runs as `prebuild`; see `docs/erp/STAGING.md`.
+  Emergencies: `docs/erp/EMERGENCY_RECOVERY.md` (never bypass the audit controls).
+- ZATCA: gap analysis and proposal only (`docs/erp/ZATCA_*.md`); no live connection without approval.
 
 ## Financial rules (Phase 1B)
 
@@ -108,7 +127,8 @@ explicit approval.
   is separate from fulfilment status.
 - Settlement reports are compared, never counted as sales. No invented Hala API.
 - Purchases via `create_purchase` only; a purchase is stock, never also an expense.
-- Sales minus expenses is a "preliminary operational estimate" until the Phase 3 ledger.
+- Sales minus expenses is a "preliminary operational estimate"; once a period is closed and reconciled
+  in the ledger, its ledger result may be called "Accounting profit".
 
 ## Testing requirements
 
@@ -121,6 +141,7 @@ npm run test:db             # pgTAP security + regression (local Supabase)
 npm run test:integration    # through real Supabase APIs + /api/receipts (local only)
 npm run test:e2e            # browser smoke test (local only)
 npm run test:migration -- supabase/migrations/<new>.sql
+psql … -f scripts/db/verify-phase3b.sql   # read-only post-migration checks
 ```
 
 Never report a test as passing unless it was executed. Record failures in `docs/erp/PROGRESS.md`.

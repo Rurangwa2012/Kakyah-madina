@@ -1,13 +1,14 @@
-# Accounting architecture (Phase 3 proposal)
+# Accounting architecture (Phase 3)
 
-Status: **PROPOSAL for owner and accountant review (Phase 3A).** Nothing in this file is built yet.
-Phase 3B starts only after the owner approves this architecture, the chart of accounts
-([CHART_OF_ACCOUNTS.md](CHART_OF_ACCOUNTS.md)), the posting rules
-([FINANCIAL_POSTING_RULES.md](FINANCIAL_POSTING_RULES.md)), reconciliation
-([RECONCILIATION.md](RECONCILIATION.md)), the historical migration strategy (section 9) and the
-permission model (section 10).
+Status: **Phase 3B built locally (2026-12-28), awaiting owner approval.** The design below (Phase 3A)
+was conditionally approved by the owner on 2026-12-28; section 13 records what was built and how the
+owner's decisions were applied. Nothing is live: no production migration, and the ledger stays
+switched off until a legal entity has verified details and a cutoff date (section 13.2).
+Chart of accounts: [CHART_OF_ACCOUNTS.md](CHART_OF_ACCOUNTS.md) · rules:
+[FINANCIAL_POSTING_RULES.md](FINANCIAL_POSTING_RULES.md) · reconciliation:
+[RECONCILIATION.md](RECONCILIATION.md) · recovery: [EMERGENCY_RECOVERY.md](EMERGENCY_RECOVERY.md).
 
-Last updated: 2026-12-20 (branch `erp/phase-3-central-finance`).
+Last updated: 2026-12-28 (branch `erp/phase-3-central-finance`).
 
 ## 1. Goals and limits
 
@@ -267,7 +268,7 @@ grants that explicitly. Matrix: [AUTHORIZATION.md](AUTHORIZATION.md).
   Sources: [VAT implementing regulations (ZATCA)](https://zatca.gov.sa/en/RulesRegulations/Taxes/Documents/Implmenting%20Regulations%20of%20the%20VAT%20Law_EN.pdf),
   [Deloitte on time of supply](https://www2.deloitte.com/jo/en/pages/tax/articles/vat-time-of-supply-rules-has-been-updated-ksa.html).
 
-## 12. Decisions needed before Phase 3B
+## 12. Decisions taken for Phase 3B (owner, 2026-12-28) — original list
 
 1. Approve this architecture (one ledger per legal entity, business as a dimension, outbox posting).
 2. Legal entities: which entities exist, which business belongs to which, VAT numbers (entered by
@@ -279,3 +280,54 @@ grants that explicitly. Matrix: [AUTHORIZATION.md](AUTHORIZATION.md).
    before the cash leaves.
 7. Cutoff date and who provides opening balances.
 8. Which accountant(s) get which finance permissions; whether an accountant may approve adjustments.
+
+Owner answers (2026-12-28): 1 approved; 2 configurable, verified details before activation; 3 provisional,
+accountant to review; 4 Saudi tax-point rules, not deferred to completion (implemented as VAT at
+receipt, accountant to confirm); 5 periodic weighted average; 6 record immediately, approve after,
+configurable limits and evidence; 7 cutoff configurable, opening balances from owner + accountant;
+8 granular, assignments later.
+
+## 13. What Phase 3B built (local, synthetic data only)
+
+### 13.1 Components
+
+| Part | Where | Notes |
+| --- | --- | --- |
+| Chart template, per-entity accounts, mapping keys | `account_templates`, `ledger_accounts`, `account_mappings` | Copied for each new legal entity; per-business overrides |
+| Journal | `journal_entries`, `journal_lines` | Balanced (deferred trigger), immutable (update/delete/truncate refused), numbered `JE-YYYY-000001` per entity and year |
+| Posting queue (outbox) | `posting_events` | Captured by triggers on orders, payments, refunds, group orders, shifts, cash movements, expenses, purchases, supplier payments, settlements, bank deposits; processed at commit; errors never block the sale |
+| Manual journals | `journal_drafts` → `ledger_approve_journal` | Kinds manual, adjustment, opening, reversal, cogs; preparer ≠ approver |
+| Periods | `accounting_periods`, `period_reopen_requests` | Monthly per entity; close checklist; reopen needs a second person |
+| Expenses | `record_market_expense`, `decide_expense`, `finance_settings` | Drawer expense posts at once, approval after; per-business limits and receipt rule |
+| Cash | `record_cash_transfer`, `record_bank_deposit` | Drawer ↔ safe ↔ bank; never revenue or expense |
+| Security deposits | `record_security_deposit`, `return_security_deposit` | Separate liability 2440, never mixed with advances 2410 |
+| Reports | `ledger_trial_balance`, `ledger_profit_and_loss`, `ledger_balance_sheet`, `ledger_cash_flow`, `ledger_subledger`, `ledger_vat_working`, `ledger_inventory_valuation` | Filter by entity, business, branch; drill-down via `ledger_account_lines`, `ledger_entry_detail` |
+| Reconciliation | `ledger_clearing_report`, `finance_daily_cash`, `finance_import_statement`, `finance_match_statement_line`, `ledger_reconcile_account` | Bank, Hala, mada, Visa: manual CSV import, file hash refuses duplicates |
+| Investors | `investor_agreements`, `distribution_proposals` | Per business, no built-in terms; distribution only from a closed period, approved by a second person |
+| Exports | `ledger_log_export` | Every CSV/print is written to `audit_logs` before the file is offered; CSV cells neutralise formulas |
+
+### 13.2 Activation (switched off by default)
+
+Nothing posts until **both** `businesses.legal_entity_id` is set and the entity has
+`ledger_start_date` (the cutoff). Events before the cutoff are marked `skipped`; events with a missing
+mapping or entity are `blocked` and listed for retry. Activating in production is an owner decision
+with verified entity details; it is **not** part of Phase 3B.
+
+### 13.3 VAT at the tax point (decision 4)
+
+Each advance on a group/catering order posts its VAT when received:
+VAT = round(amount × rate / (10000 + rate)). Completion posts only the remaining VAT
+(order VAT − VAT already posted), so VAT is never counted twice. Refunds of an advance reverse the
+VAT in proportion; cumulative refunds are capped at what was paid. Test: 50,000 + 20,000 advances on a
+120,000 order post 6,522 + 2,609 and completion posts 6,521; total 15,652 = the order's VAT.
+
+### 13.4 Inventory (decision 5)
+
+Purchases go to inventory 1310 (never to expense). At month end `ledger_propose_cogs` prepares a COGS
+draft from the counted closing stock valued at the period's weighted average cost: COGS = opening +
+purchases − closing. The draft is approved by a second person. Recipe costing is Phase 4.
+
+### 13.5 Management view, not consolidation
+
+The combined view across entities is labelled "Combined management view — not consolidated
+financial statements". No eliminations are made.

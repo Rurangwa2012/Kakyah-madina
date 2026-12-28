@@ -211,7 +211,50 @@ expenses 3,000, group orders 12,000, counters unchanged, payment and order id ch
 - Full restore from the backup only if the after-checks show any business figure changed (they
   cannot by construction, and did not in the local test), and only with the owner's approval.
 
-## Phase 3B and later
+## Phase 3B production proposal (requires the owner's explicit approval)
+
+Files, in order: `202612280001_phase3b_ledger_core.sql`, `202612280002_phase3b_posting_rules.sql`,
+`202612280003_phase3b_reports_controls.sql`. The Phase 3A app keeps working after all three (its
+`record_expense` and `record_cash_movement` calls still exist; the new app uses the wrappers
+`record_market_expense` and `record_cash_transfer`), so the order is: migrations, then the app.
+
+### What changes in existing data
+
+| Table | Change | Existing rows |
+| --- | --- | --- |
+| `payments` | `kind` may also be `security_deposit` | unchanged |
+| `group_orders` | new `security_deposit_held_halalas` (default 0) | unchanged values |
+| `cash_movements` | new `transfer_account` (default `safe`) | unchanged values |
+| `expenses` | new `approval_status`, `vat_halalas`, `tax_invoice_ref`, `supplier_name`, evidence columns | existing rows marked `legacy` (never re-approved or posted) |
+| `legal_entities` | new `vat_status` (`unknown`), `vat_return_period`, `ledger_start_date` (empty) | ledger stays off |
+| storage | new private bucket `finance-evidence` | — |
+| new tables | chart, accounts, mappings, journal, queue, drafts, periods, reconciliation, investors, settings | empty except the chart template |
+
+Triggers are added on orders, payments, refunds, group orders, shifts, cash movements, expenses,
+purchases, supplier payments and settlements. They only queue a `posting_events` row; with no cutoff
+date every event is `skipped` or `blocked`, and a failure can never stop a sale (tested).
+
+### Steps
+
+1. Backup (section B) and read-only schema comparison (section C).
+2. Staging rehearsal on a separate Supabase project ([STAGING.md](STAGING.md)): apply 3A + the three 3B
+   files, run every suite, run `scripts/db/verify-phase3b.sql` (every row `ok = true`).
+3. `npm run test:migration` for each file (done locally: PASS for all three, 26/27/28 tables, no
+   business record changed).
+4. Production, quiet hour, owner present: record the counts printed by `verify-phase3b.sql`, apply the
+   three files, run the verify script again and compare counts. Then deploy the app.
+5. Live accounting is **not** switched on by the migration. Activation is a separate decision: verified
+   legal entity, VAT status, cutoff date, accountant-approved opening balances (opening journal approved
+   by a second person).
+
+### Rollback and recovery
+
+Every change is additive. If the new app misbehaves, redeploy the Phase 3A app: it works with the new
+schema. The ledger tables can stay (empty while inactive). Do not drop columns or tables, and never
+restore an older, weaker policy. If a migration fails mid-way it rolls back as one transaction. A full
+restore from the backup is the last resort ([EMERGENCY_RECOVERY.md](EMERGENCY_RECOVERY.md)).
+
+## Phase 3C and later
 
 To be written per phase. The ledger is added beside the operational tables; the historical
 migration strategy (cutoff, opening balances, dry runs, reconciliation reports, owner and accountant

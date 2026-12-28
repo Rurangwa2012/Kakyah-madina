@@ -10,9 +10,9 @@ Update this file at the end of every work session.
 | 1A Critical security | Done on branch `erp/phase-1-security` 2026-12-19, provisionally approved | Not merged, not deployed, no production migration |
 | 1B Financial integrity | Done on branch `erp/phase-1b-financial-integrity` 2026-12-19, provisionally approved | Built on 1A; not merged, not deployed, no production migration |
 | 2 Central administration | Done on branch `erp/phase-2-central-administration` 2026-12-19, provisionally approved 2026-12-20 | Built on 1B; local only; not merged, not deployed, no production migration |
-| 3A Pre-finance hardening + accounting design | Done on branch `erp/phase-3-central-finance` 2026-12-20, **awaiting owner approval of the design** | Built on 2c8d11d; local only; not merged, not deployed, no production migration |
-| 3B Ledger, posting, expenses, cash | Not started | Only after the owner approves the 3A design |
-| 3C Dashboard, reports, dry runs | Not started | |
+| 3A Pre-finance hardening + accounting design | Done 2026-12-20; design conditionally approved 2026-12-28 | Commits 751d0ee, ed6befb |
+| 3B Ledger, posting, reports, reconciliation, periods, investors | Done on branch `erp/phase-3-central-finance` 2026-12-28, **awaiting owner approval** | Local only, synthetic data; not merged, not deployed, no production migration, live accounting off |
+| 3C Historical dry runs, accountant review | Not started | |
 | 4–8 | Not started | |
 
 ## Phase 1A — what was done
@@ -183,7 +183,45 @@ Design documents for approval: `ACCOUNTING.md`, `CHART_OF_ACCOUNTS.md`,
 - The environment marker defaults to `production`; a staging database must be marked with
   `scripts/db/mark-environment.sql` before tests run against it.
 
-## Next: Phase 3B (only after the owner approves the 3A design)
+## Phase 3B — what was done (2026-12-28)
 
-Ledger tables, posting service and outbox, expense approvals, daily cash closing
-(`ACCOUNTING.md` §12 lists the decisions needed first).
+Owner decisions applied: one ledger per legal entity (business and branch as line dimensions); entity,
+CR and VAT status configurable; chart provisional; VAT on advances at the tax point; periodic weighted
+average; drawer expenses recorded then approved; configurable cutoff; granular accountant permissions.
+
+- Migrations `202612280001_phase3b_ledger_core.sql`, `…0002_phase3b_posting_rules.sql`,
+  `…0003_phase3b_reports_controls.sql` (MIGRATIONS.md → Phase 3B). Data preservation: PASS for all three.
+- Chart of accounts (65 accounts, CHART_OF_ACCOUNTS.md), mapping keys, double-entry journal,
+  automatic posting queue with retry, manual journals with approval and reversal, opening-balance and
+  adjustment journals (second person), monthly periods with close checklist and reopening by a second
+  person.
+- Reports: trial balance, P&L, balance sheet, cash flow, receivables, payables, customer advances,
+  security deposits, VAT working report, inventory valuation and COGS; filters by legal entity,
+  business, branch; drill-down to the source; logged, formula-safe CSV and print.
+- Market expenses with VAT only on a tax invoice, evidence upload, limits, approval after the fact.
+- Cash transfers (drawer, safe, bank, owner), bank deposits, refundable security deposits.
+- Reconciliation: clearing (Hala, mada, Visa, wallets), daily cash, statement CSV import and matching,
+  account reconciliation.
+- Investors: agreements per business without built-in terms; distributions from closed periods only,
+  approved by another person, posted as a payable.
+- Finance workspace screens (`/finance`, `/finance/ledger`, `/journals`, `/reports`, `/reconciliation`,
+  `/expenses`, `/periods`, `/investors`, `/settings`) in English, Arabic and Malay.
+- Staging: build guard and runtime block (STAGING.md); emergency procedures (EMERGENCY_RECOVERY.md).
+- ZATCA: ZATCA_GAP_ANALYSIS.md and ZATCA_IMPLEMENTATION_PROPOSAL.md (no implementation, no claim).
+- Tests: see TESTING.md → Phase 3B.
+
+## Known limitations after Phase 3B
+
+- The ledger is off until legal entity details and a cutoff are set; no real figures exist yet.
+- No staging Supabase project exists yet (owner action); Vercel previews fail the build guard until
+  the Preview variables are set.
+- Branch dimension is recorded but branch-level permissions are still not enforced.
+- Statement import reads one simple CSV layout; real Hala/bank formats need a sample from the owner.
+- COGS needs a month-end stock count with unit costs; items without cost are listed, never guessed.
+- Receipts remain browser-rendered and are not ZATCA Phase 2 e-invoices; the QR is not TLV.
+- `scripts/seed.ts` hard-coded URL fallback and `next.config.ts` image host are pre-existing.
+- Combined multi-entity view is a management view, not consolidated statements (no eliminations).
+
+## Next: Phase 3C (only after the owner approves Phase 3B)
+
+Historical dry runs on a staging copy, accountant review of the chart and rules, activation plan.

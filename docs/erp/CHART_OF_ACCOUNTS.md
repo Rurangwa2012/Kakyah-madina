@@ -47,6 +47,7 @@ second person (ACCOUNTING.md).
 | 2520 | Due to related businesses | مستحق لأعمال ذات علاقة | Terhutang kepada perniagaan berkaitan | liability / current_liability | C | operating |  | ic.due_to |
 | 2610 | Loans and financing | قروض وتمويل | Pinjaman dan pembiayaan | liability / noncurrent_liability | C | financing |  | financing.loans |
 | 2620 | Lease liabilities | التزامات الإيجار | Liabiliti pajakan | liability / noncurrent_liability | C | financing |  | financing.leases |
+| 2630 | Loans from owners (Phase 3C) | قروض من الملاك | Pinjaman daripada pemilik | liability / noncurrent_liability | C | financing |  | financing.owner_loans |
 | 3100 | Owner's capital | رأس مال المالك | Modal pemilik | equity / equity | C | financing |  | equity.capital |
 | 3200 | Owner's drawings | مسحوبات المالك | Pengeluaran pemilik | equity / equity | D | financing |  | equity.drawings |
 | 3300 | Retained earnings | أرباح مبقاة | Pendapatan tertahan | equity / equity | C | financing |  | equity.retained |

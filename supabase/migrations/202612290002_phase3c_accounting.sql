@@ -999,3 +999,25 @@ grant execute on function public.pay_supplier_from_drawer(uuid, integer, text, t
   public.ledger_opening_remove_item(uuid), public.ledger_opening_preview(uuid), public.ledger_opening_prepare(uuid, text),
   public.ledger_activation_checklist(uuid), public.ledger_verify_activation(uuid, text), public.ledger_activate_entity(uuid)
   to authenticated;
+
+-- ================================================================ credit notes reduce what is still owed on a purchase
+select pg_temp.patch_function('public.supplier_payment_internal(uuid, integer, text, text, text, public.profiles)'::regprocedure,
+  E'  v_paid integer;\n',
+  E'  v_paid integer;\n  v_credited integer;\n');
+select pg_temp.patch_function('public.supplier_payment_internal(uuid, integer, text, text, text, public.profiles)'::regprocedure,
+  E'  if p_amount_halalas > v_purchase.total_halalas - v_purchase.paid_halalas then\n    raise exception ''Payment is more than the supplier balance (% halalas)'', v_purchase.total_halalas - v_purchase.paid_halalas;',
+  E'  v_credited := (select coalesce(sum(amount_halalas), 0) from public.supplier_credit_notes where purchase_id = v_purchase.id);\n'
+  || E'  if p_amount_halalas > v_purchase.total_halalas - v_purchase.paid_halalas - v_credited then\n'
+  || E'    raise exception ''Payment is more than the supplier balance (% halalas)'', greatest(v_purchase.total_halalas - v_purchase.paid_halalas - v_credited, 0);');
+select pg_temp.patch_function('public.supplier_payment_internal(uuid, integer, text, text, text, public.profiles)'::regprocedure,
+  E'payment_status = case when v_paid >= total_halalas then',
+  E'payment_status = case when v_paid + v_credited >= total_halalas then');
+select pg_temp.patch_function('public.supplier_balances()'::regprocedure,
+  E'         coalesce(sum(p.total_halalas - p.paid_halalas), 0)::integer',
+  E'         (coalesce(sum(p.total_halalas - p.paid_halalas), 0)\n'
+  || E'          - (select coalesce(sum(n.amount_halalas), 0) from public.supplier_credit_notes n where n.supplier_id = s.id))::integer');
+
+-- The finance workspace shows whether live posting is on.
+select pg_temp.patch_function('public.ledger_my_entities()'::regprocedure,
+  E'''ledger_start_date'', e.ledger_start_date,',
+  E'''ledger_start_date'', e.ledger_start_date, ''ledger_active'', e.ledger_active,');

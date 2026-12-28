@@ -11,8 +11,8 @@ Update this file at the end of every work session.
 | 1B Financial integrity | Done on branch `erp/phase-1b-financial-integrity` 2026-12-19, provisionally approved | Built on 1A; not merged, not deployed, no production migration |
 | 2 Central administration | Done on branch `erp/phase-2-central-administration` 2026-12-19, provisionally approved 2026-12-20 | Built on 1B; local only; not merged, not deployed, no production migration |
 | 3A Pre-finance hardening + accounting design | Done 2026-12-20; design conditionally approved 2026-12-28 | Commits 751d0ee, ed6befb |
-| 3B Ledger, posting, reports, reconciliation, periods, investors | Done on branch `erp/phase-3-central-finance` 2026-12-28, **awaiting owner approval** | Local only, synthetic data; not merged, not deployed, no production migration, live accounting off |
-| 3C Historical dry runs, accountant review | Not started | |
+| 3B Ledger, posting, reports, reconciliation, periods, investors | Done on branch `erp/phase-3-central-finance` 2026-12-28; conditionally approved 2026-12-28 as a development milestone | Not deployed; live accounting off |
+| 3C Security, accounting validation, release readiness | Done on branch `erp/phase-3c-release-readiness` 2026-12-29, **awaiting owner approval** | Local only, synthetic data; staging waits for the owner's project; not merged, not deployed, no production migration, live accounting off |
 | 4–8 | Not started | |
 
 ## Phase 1A — what was done
@@ -222,6 +222,39 @@ average; drawer expenses recorded then approved; configurable cutoff; granular a
 - `scripts/seed.ts` hard-coded URL fallback and `next.config.ts` image host are pre-existing.
 - Combined multi-entity view is a management view, not consolidated statements (no eliminations).
 
-## Next: Phase 3C (only after the owner approves Phase 3B)
+## Phase 3C — what was done (2026-12-28/29)
 
-Historical dry runs on a staging copy, accountant review of the chart and rules, activation plan.
+- Security (`202612290001_phase3c_security.sql`): hash-chained audit log with verification screen;
+  branch-level scope on 11 tables; finance and admin roles cannot be branch-limited; MFA readiness report,
+  backup authenticator, owner MFA recovery script; hard-coded project URLs removed; `npm audit` 0;
+  credential rotation procedure (CREDENTIAL_ROTATION.md, owner action, nothing rotated).
+- Staging: owner step-by-step guide (STAGING.md), GitHub Actions workflow started by tags, guards in both
+  directions (test tools refuse production; production builds refuse test databases).
+- Accounting (`202612290002_phase3c_accounting.sql`): activation gate (accountant verifies, a different
+  owner with MFA activates); period locks against close/posting races; legacy expenses inside the window
+  posted; cutoff report and `history_complete` check; supplier credit notes; purchases paid from the drawer;
+  owner transactions (capital, drawings, reimbursements, loans, other) with maker–checker and account 2630;
+  explained vs unexplained reconciliation differences with evidence; opening balance workbook; zero-cost
+  stock flagged; supplier balances net of credit notes.
+- Screens: `/finance/setup`, `/finance/opening`, `/finance/owners`; settlement evidence and column-mapping
+  import in reconciliation; credit notes and "pay from my drawer" on purchases (EN/AR/MS).
+- ZATCA: ZATCA_PLAN.md (Wave 25 deadline 1 Feb 2027, document types, numbering, Phase 2 readiness, build vs
+  provider); Phase 1 TLV QR encoder and printed QR (unit-tested; no compliance claim).
+- Release: RELEASE_PLAN.md (backup and restore test, schema comparison, staging rehearsal, order,
+  acceptance scripts, rollback, monitoring); `scripts/db/verify-phase3c.sql`.
+- Tests: TESTING.md → Phase 3C (663 executed checks, all passing locally).
+
+## Known limitations after Phase 3C
+
+- Staging not yet created (owner); nothing has run against a hosted database. The staging workflow and
+  Vercel previews stop on purpose until it exists.
+- Hala and bank import cannot be confirmed against real files until the owner sends anonymised samples.
+- Opening balance form takes group-order and supplier ids as text (a picker is a small follow-up).
+- Phase 1 QR not yet scanned with ZATCA's validation app; ZATCA Phase 2 not started.
+- MFA enrolment at login is not browser-tested (needs a TOTP generator in the test).
+- `create_purchase` / `record_supplier_payment` still check restaurant admin (Phase 4).
+
+## Next (only after the owner approves Phase 3C)
+
+Owner actions (key rotation, sign-up off, staging project), staging run of every suite, then the production
+release per RELEASE_PLAN.md with separate approval. Phase 4 not started.

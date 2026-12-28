@@ -21,9 +21,10 @@ Never put production keys in `.env.local` on a development machine used for test
 | --- | --- | --- |
 | `npm run lint` / `npx tsc --noEmit` / `npm run build` | Static checks and production build | — |
 | `npm test` | Unit: VAT, halalas, receipt escaping and guards, Riyadh dates, translation completeness (also keys built from templates), environment indicator, translated names, independent recalculation of the posting-rule examples | — |
-| `npm run test:db` | pgTAP `supabase/tests/database/*.test.sql`: Phase 1A 45 + Phase 1B 78 + Phase 2 75 + Phase 3A 66 + Phase 3B 112 checks | local Supabase |
-| `npm run test:integration` | Real Auth/PostgREST/Storage + `/api/receipts` + `/api/employees` (18 Phase 1A + 12 Phase 1B + 18 Phase 2 + 14 Phase 3B tests) | local Supabase, app on `KAKYAH_TEST_APP_URL` for receipts |
-| `npm run test:e2e` | Chrome: `restaurant-smoke.mjs` (18 restaurant steps) then `group-smoke.mjs` (17 Phase 2 steps: login screens on 3 sizes and languages, switching, isolation by URL, admin screens, revoke, deactivate, password reset by email, phone/tablet; + 3 Phase 3A steps: environment banner and Preliminary badge, translated business name, cashier kept out of menu/dashboard/reports/expenses/reconciliation) then `finance-smoke.mjs` (18 Phase 3B steps: ledger overview, drill-down, every report, logged CSV, reconciliation, expense and journal maker–checker, periods, settings, Arabic RTL, Malay phone, cashier denied) | local Supabase (mail catcher on), built app running, Chrome |
+| `npm run test:db` | pgTAP `supabase/tests/database/*.test.sql`: Phase 1A 45 + Phase 1B 78 + Phase 2 75 + Phase 3A 66 + Phase 3B 112 + Phase 3C security 25 + Phase 3C accounting 71 = 472 checks | local Supabase |
+| `npm run test:integration` | Real Auth/PostgREST/Storage + `/api/receipts` + `/api/employees` (18 Phase 1A + 12 Phase 1B + 18 Phase 2 + 14 Phase 3B + 5 Phase 3C tests) | local Supabase, app on `KAKYAH_TEST_APP_URL` for receipts |
+| `npm run test:e2e` | Chrome: `restaurant-smoke.mjs` (18 restaurant steps) then `group-smoke.mjs` (17 Phase 2 steps: login screens on 3 sizes and languages, switching, isolation by URL, admin screens, revoke, deactivate, password reset by email, phone/tablet; + 3 Phase 3A steps: environment banner and Preliminary badge, translated business name, cashier kept out of menu/dashboard/reports/expenses/reconciliation) then `finance-smoke.mjs` (18 Phase 3B steps: ledger overview, drill-down, every report, logged CSV, reconciliation, expense and journal maker–checker, periods, settings, Arabic RTL, Malay phone, cashier denied) then `setup-smoke.mjs` (10 Phase 3C steps: activation checklist, migration window check, opening balances with second approver, owner transaction maker–checker, settlement evidence, column-mapping statement import, supplier credit note, Arabic, Malay phone, cashier denied) | local Supabase (mail catcher on), built app running, Chrome |
+| `npm run test:concurrency` | Two real database sessions: closing a period waits for a posting in progress, and a posting waits for a close and then sees it closed (`scripts/db/test-period-lock.sh`, refuses non-local databases) | local Supabase, `psql` |
 | `npm run test:migration -- supabase/migrations/<file>.sql` | Loads synthetic data on the previous schema, records every row of every table, applies the migration; reports per table rows before/after/added/missing, business identifiers and halala totals. `ALLOW_CHANGED=a,b` lets named configuration tables gain rows (altered rows are printed) | local Supabase |
 
 Environment for integration / e2e:
@@ -194,3 +195,31 @@ Total: 537 automated checks (the 382 earlier checks plus 155 new), all passing. 
 `/mnt/project-files/phase3b/`. A worked example (opening balances, sales, advances, completion,
 purchase, expense, settlement, COGS → TB, P&L, BS, VAT) is `worked-example.sql` there; it runs in a
 rolled-back transaction.
+
+### 2026-12-28/29 — Phase 3C (branch `erp/phase-3c-release-readiness`), all executed locally
+
+| Suite | Result |
+| --- | --- |
+| Lint, types, production build | pass |
+| Unit (`npm test`) | 56 of 56 (new: ZATCA TLV QR 7, statement import 5) |
+| pgTAP (`npm run test:db`) | 472 of 472 (new: 006 security 25, 007 accounting 71) |
+| Concurrency (`npm run test:concurrency`) | 2 of 2 |
+| Integration (`npm run test:integration`) | 67 of 67 (new: phase3c 5) |
+| Browser (`npm run test:e2e`) | restaurant 18, group 20, finance 18, setup 10 = 66 of 66 |
+| Data preservation | `202612290001` PASS (28 tables), `202612290002` PASS (29 tables) |
+| `npm audit` | 0 vulnerabilities |
+
+Total executed: 663 checks, all passing. The first full run found one failure (an admin screen showed
+"Not set up" in red, which the browser test treats as an error); the colour was changed to amber and the
+whole suite was run again.
+
+pgTAP 007 covers the owner's scenarios: advances across VAT periods (AV1–3), invoice before payment and
+receivables (IB1–2, RV1), partial refunds with cumulative rounding (RF1–2), cancellation (CN1–2), supplier
+credit notes (SC1–3), rejected drawer expense (RE1–3), interrupted transaction and recovery (IT1–2, AC1,
+AC11), duplicates and out-of-order events (DU1, OO1–2), cutoff boundaries (CB1–2, LE1–5), missing and
+zero-cost stock (ZC1–2), drawer purchases (DP1–4), explained vs unexplained differences (RC1–5), owner
+transactions (OT1–10), activation (AC1–10), opening balances (OB1–8), concurrency guard and integrity
+(CC1, NL1–2).
+
+Not run: anything against staging (no staging project yet), MFA code entry in the browser, physical
+printers, scanning the printed QR with ZATCA's app.

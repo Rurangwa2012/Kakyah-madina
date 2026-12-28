@@ -89,6 +89,9 @@ beforeAll(async () => {
     });
     if (error) throw error;
   }
+  // Phase 3C: live posting also needs activation (accountant verification + owner, tested in pgTAP 007).
+  // The synthetic test database switches it on directly with the service role.
+  await admin.from("legal_entities").update({ ledger_active: true }).eq("id", entity);
   const { error: shiftError } = await cashier.client.rpc("open_shift", { p_opening_cash_halalas: 10000, p_terminal_id: `P3B-${run}` });
   if (shiftError) throw shiftError;
 });

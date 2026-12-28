@@ -15,6 +15,7 @@ import {
   type Supplier,
   type SupplierBalance,
 } from "@/services/purchases";
+import { paySupplierFromDrawer, recordSupplierCreditNote } from "@/services/ledgerSetup";
 import { formatSar, sarToHalalas } from "@/utils/money";
 import { useI18n } from "@/i18n/I18nProvider";
 import { PAYMENT_METHODS, type InventoryItem, type PaymentMethod } from "@/types";
@@ -118,17 +119,22 @@ function PurchasesView() {
     }
   }
 
-  async function pay(purchase: Purchase) {
+  async function pay(purchase: Purchase, fromDrawer = false) {
     setMessage("");
     setBusy(true);
     try {
-      await recordSupplierPayment({
-        purchase_id: purchase.id,
-        amount_halalas: sarToHalalas(Number(payInputs[purchase.id] ?? 0)),
-        method,
-        reference: "",
-        idempotency_key: payKey.current,
-      });
+      const amount = sarToHalalas(Number(payInputs[purchase.id] ?? 0));
+      if (fromDrawer) {
+        await paySupplierFromDrawer(purchase.id, amount, purchase.invoice_reference, payKey.current);
+      } else {
+        await recordSupplierPayment({
+          purchase_id: purchase.id,
+          amount_halalas: amount,
+          method,
+          reference: "",
+          idempotency_key: payKey.current,
+        });
+      }
       payKey.current = crypto.randomUUID();
       setPayInputs({ ...payInputs, [purchase.id]: "" });
       await refresh();
@@ -230,6 +236,7 @@ function PurchasesView() {
           </form>
         </Card>
       </div>
+      <CreditNoteCard suppliers={suppliers} purchases={purchases} onSaved={refresh} />
       <Card>
         <h3 className="font-display text-2xl">{t("fin.purchase.recent")}</h3>
         <div className="overflow-x-auto">
@@ -254,6 +261,10 @@ function PurchasesView() {
                         <Button variant="secondary" className="min-h-10 text-sm" disabled={busy || !payInputs[row.id]} onClick={() => void pay(row)}>
                           {t("fin.purchase.pay")}
                         </Button>
+                        <Button variant="ghost" className="min-h-10 text-sm" disabled={busy || !payInputs[row.id]} onClick={() => void pay(row, true)}
+                          data-testid="pay-from-drawer">
+                          {t("rel.cn.fromDrawer")}
+                        </Button>
                       </div>
                     ) : null}
                   </td>
@@ -264,5 +275,75 @@ function PurchasesView() {
         </div>
       </Card>
     </div>
+  );
+}
+
+function CreditNoteCard({ suppliers, purchases, onSaved }: { suppliers: Supplier[]; purchases: Purchase[]; onSaved: () => Promise<void> }) {
+  const { t } = useI18n();
+  const [supplier, setSupplier] = useState("");
+  const [purchase, setPurchase] = useState("");
+  const [date, setDate] = useState(() => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Riyadh" }));
+  const [amount, setAmount] = useState("");
+  const [vat, setVat] = useState("0");
+  const [reference, setReference] = useState("");
+  const [reason, setReason] = useState("");
+  const [message, setMessage] = useState("");
+  const key = useRef(crypto.randomUUID());
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    try {
+      await recordSupplierCreditNote({
+        supplier_id: supplier,
+        purchase_id: purchase || null,
+        date,
+        amount_halalas: sarToHalalas(Number(amount)),
+        vat_halalas: sarToHalalas(Number(vat) || 0),
+        supplier_reference: reference,
+        reason,
+        idempotency_key: key.current,
+      });
+      key.current = crypto.randomUUID();
+      setAmount("");
+      setVat("0");
+      setReference("");
+      setReason("");
+      setMessage(t("rel.cn.saved"));
+      await onSaved();
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : t("somethingWrong"));
+    }
+  }
+  return (
+    <Card data-testid="supplier-credit-note">
+      <h3 className="font-display text-2xl">{t("rel.cn.title")}</h3>
+      <p className="text-xs text-[var(--muted)]">{t("rel.cn.hint")}</p>
+      <form onSubmit={save} className="mt-3 grid gap-2 md:grid-cols-3">
+        <select required aria-label={t("purchases.chooseSupplier")} value={supplier} onChange={(e) => setSupplier(e.target.value)}>
+          <option value="">{t("purchases.chooseSupplier")}</option>
+          {suppliers.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
+            </option>
+          ))}
+        </select>
+        <select aria-label={t("rel.cn.purchase")} value={purchase} onChange={(e) => setPurchase(e.target.value)}>
+          <option value="">{t("rel.cn.noPurchase")}</option>
+          {purchases
+            .filter((p) => p.supplier_id === supplier)
+            .map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.purchase_number} · {formatSar(p.total_halalas)}
+              </option>
+            ))}
+        </select>
+        <input aria-label={t("rel.cn.date")} type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
+        <input aria-label={t("rel.cn.amount")} placeholder={t("rel.cn.amount")} type="number" min={0.01} step="0.01" required value={amount} onChange={(e) => setAmount(e.target.value)} />
+        <input aria-label={t("fin.purchase.vat")} placeholder={t("fin.purchase.vat")} type="number" min={0} step="0.01" value={vat} onChange={(e) => setVat(e.target.value)} />
+        <input aria-label={t("rel.cn.reference")} placeholder={t("rel.cn.reference")} required value={reference} onChange={(e) => setReference(e.target.value)} />
+        <input aria-label={t("rel.cn.reason")} placeholder={t("rel.cn.reason")} required minLength={3} className="md:col-span-2" value={reason} onChange={(e) => setReason(e.target.value)} />
+        <Button type="submit">{t("rel.cn.save")}</Button>
+      </form>
+      {message ? <p className="mt-2 text-sm text-[var(--spice)]">{message}</p> : null}
+    </Card>
   );
 }

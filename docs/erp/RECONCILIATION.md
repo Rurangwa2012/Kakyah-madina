@@ -65,6 +65,15 @@ column_mappings         (per source: which CSV column is date/amount/reference, 
   reference contains terminal id) are **suggestions**; a person confirms each match.
 - Once the owner shares one real (anonymised) statement per provider, a column mapping is added for it.
 
+**Phase 3C (built):** the import screen asks which column holds each value (date, description, reference,
+signed amount or money-in/money-out, and for card reports gross, fee and sale date) and which date format
+the file uses; the choice is remembered per source. No Hala, mada or bank layout is assumed. Before importing
+it lists: unreadable dates or amounts (block the import), duplicate rows in the file, settlements dated
+before the sale, gross − fee ≠ net, partial settlements of one reference, and reversals. The same file cannot
+be imported twice. Code: `src/utils/statementImport.ts` (unit-tested with synthetic files). Waiting for the
+owner's anonymised Hala daily settlement report and bank statement sample to confirm the mapping on real
+files.
+
 ## 4. Daily cash closing (centralised, built on shifts)
 
 Per business and business date:
@@ -110,3 +119,20 @@ test that posts the same synthetic day through the real functions and compares b
   cash closing, bank reconciliation.
 - Owner or authorised approver (`finance.adjustment.approve`): approves write-offs of unexplained
   differences, as approved journals with a reason. No difference is written off automatically.
+
+## 7. Explained and unexplained differences (Phase 3C)
+
+`ledger_reconcile_account_items(period, account, statement balance, items, explanation)` stores, per
+account and period: ledger balance, statement balance, **explained** and **unexplained** amounts.
+ledger = statement + explained + unexplained.
+
+| Item | Accepted only when |
+| --- | --- |
+| Outstanding settlement | It lists the card/wallet payments taken on or before the period end that map to this clearing account and have no settlement report dated by the period end; their total equals the amount (`ledger_unsettled_payments` lists them) |
+| Deposit in transit / unpresented payment | It lists unmatched ledger lines of this account (debits / credits) dated by the period end |
+| Pending correction | It points to a submitted or posted correcting journal on this account, with evidence |
+
+Anything else stays unexplained. A written explanation is required and kept, but it does not count as
+evidence: the period checklist item `no_unexplained_differences` stays red until the difference is
+explained by evidence or corrected by an approved journal. Clearing accounts are never forced to zero
+with invented entries.

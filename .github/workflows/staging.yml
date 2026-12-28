@@ -60,6 +60,8 @@ jobs:
           psql "$STAGING_DB_URL" -f scripts/staging/mark-fresh-staging.sql
           psql "$STAGING_DB_URL" -At -f scripts/db/verify-phase3b.sql | tee verify.txt
           if grep -q '|f$' verify.txt; then echo "verify-phase3b found a failing check"; exit 1; fi
+          psql "$STAGING_DB_URL" -At -f scripts/db/verify-phase3c.sql | tee verify3c.txt
+          if grep -q '|f$' verify3c.txt; then echo "verify-phase3c found a failing check"; exit 1; fi
 
       - name: Database tests (pgTAP)
         if: env.ACTION == 'test'

@@ -71,21 +71,35 @@ Last updated: 2026-12-19 (Phase 2, branch `erp/phase-2-central-administration`).
 | Evidence files readable by others | Private `finance-evidence` bucket, per-business folder policy, 120-second signed links | pgTAP 005 E |
 | Vercel preview builds reaching production data | Build guard `scripts/check-deploy-env.mjs` (prebuild) + runtime block when a non-production build sees a production database (screen and `/api/*` 503) | unit deploy-guard, environment |
 
+## Fixed in Phase 3C
+
+| Risk | Control | Proven by |
+| --- | --- | --- |
+| Audit entries changed or deleted unnoticed | Hash chain (`chain_seq`, `prev_hash`, `row_hash`) written by a trigger; older rows sealed by one anchor hash; no client update/delete/truncate; Admin → Security verifies the chain | pgTAP 006 A1–A9 (tamper detected) |
+| A branch-limited person seeing other branches | Restrictive `*_branch_scope` policies and insert guards on 11 tables; finance and admin roles cannot be branch-limited | pgTAP 006 B1–B7 |
+| Finance functions callable by the wrong person | Sweep: every finance function refuses a cashier; no SECURITY DEFINER function executable by anon | pgTAP 006 C1–C5, integration phase3c 5 |
+| Sensitive actions on a stolen password | MFA readiness report, backup authenticator, documented recovery (`scripts/db/owner-mfa-recovery.sql`); activation of the ledger requires aal2 | pgTAP 006 D, 007 AC9 |
+| Hard-coded project addresses | `next.config.ts` derives the image host from the environment; `scripts/seed.ts` requires its variables and refuses non-local/staging databases | grep: no project ref in code |
+| Vulnerable packages | vitest 5, `npm audit`: 0 vulnerabilities (all and production-only) | `npm audit` |
+| Production build pointed at a test database | Build guard and runtime block in both directions (`environmentBlock`) | unit environment |
+| Live ledger switched on by a client | `ledger_active` changes only through `ledger_activate_entity` (owner, aal2, different person from the verifying accountant, complete checklist) | pgTAP 007 AC1–AC10, integration phase3c 1–2 |
+| Leaked credentials | Owner procedure for revoking, rotating and verifying the old key fails, and reviewing access logs | [CREDENTIAL_ROTATION.md](CREDENTIAL_ROTATION.md) |
+
 ## Remaining
 
 | Issue | Planned | Notes |
 | --- | --- | --- |
+| Service-role key was inside the uploaded ZIP | **Owner action** | [CREDENTIAL_ROTATION.md](CREDENTIAL_ROTATION.md); not done without separate approval |
+| Supabase "Allow new users to sign up" | Owner action | Turn off in production and staging; sign-ups are harmless either way (no role until granted) |
+| Require MFA for sensitive powers | Owner action after everyone has an authenticator | Admin → Security readiness table |
 | Receipts and credit notes still rendered in the browser (validated, immutable, escaped) | Phase 4 | Server-side generation |
 | Refund approval limit for the Restaurant Manager role | Owner decision | Until then managers cannot approve refunds |
-| Next.js 16 major upgrade | Separate reviewed change | Not needed for the advisory any more; Next.js 15.5.x is supported |
+| Some functions say "Unknown …" before checking permission (reveals whether an id exists) | Small follow-up | Ids are random UUIDs; no data is returned |
+| `create_purchase`, `record_supplier_payment` still check restaurant admin, not `restaurant.inventory.manage` | Phase 4 | Drawer payments and credit notes already use the specific permission |
 | Page frames render before the client redirect | Phase 7 (server-side route guard) | No data is served without permission |
-| Owner MFA is optional until the owner enables it | Owner action | Enrol in Settings, sign in with the code, then tick "Require MFA" |
-| Service-role key was inside the uploaded ZIP | Owner action | Rotate in Supabase, update Vercel |
-| Supabase "Allow new users to sign up" | Owner action | Turn off; 1A makes sign-ups harmless either way |
 | Firebase web keys in old git history | Owner action | Public browser keys; delete the unused Firebase project |
-| `scripts/seed.ts` falls back to a hard-coded project URL; `next.config.ts` lists the image host | Small follow-up | Pre-existing; seed refuses production via the environment marker |
-| Staging Supabase project not yet created | Owner action ([STAGING.md](STAGING.md)) | Until then Vercel previews fail the build guard on purpose |
-| ZATCA Phase 2 not implemented; QR is not TLV | Separate proposal ([ZATCA_IMPLEMENTATION_PROPOSAL.md](ZATCA_IMPLEMENTATION_PROPOSAL.md)) | No compliance claim |
+| Staging Supabase project not yet created | Owner action ([STAGING.md](STAGING.md)) | Until then the staging workflow and Vercel previews stop on purpose |
+| ZATCA Phase 2 not implemented | [ZATCA_PLAN.md](ZATCA_PLAN.md) | Phase 1 QR built; no compliance claim |
 
 ## Rules for new code
 

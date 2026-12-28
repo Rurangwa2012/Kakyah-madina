@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { csvAmount, parseStatement, toCsv } from "@/services/ledger";
+import { csvAmount, toCsv } from "@/services/ledger";
+import { EMPTY_MAPPING, mapRows, parseCsv } from "@/utils/statementImport";
 import { visibleFinanceSections } from "@/components/finance/sections";
 
 describe("finance CSV export", () => {
@@ -16,12 +17,16 @@ describe("finance CSV export", () => {
 });
 
 describe("bank statement CSV", () => {
-  it("reads date, description, SAR amount and reference; skips headers and bad rows", () => {
-    const lines = parseStatement("date,description,amount,reference\n2026-12-02,Hala settlement,29.76,HALA-1\n2026-12-03,Bank fee,-1.15,\nnot a row\n2026-12-04,Bad,abc,X");
-    expect(lines).toEqual([
+  it("reads date, description, SAR amount and reference; unreadable rows are listed and block the import", () => {
+    const { lines, issues } = mapRows(
+      parseCsv("date,description,amount,reference\n2026-12-02,Hala settlement,29.76,HALA-1\n2026-12-03,Bank fee,-1.15,\nnot a row\n2026-12-04,Bad,abc,X"),
+      { ...EMPTY_MAPPING, reference: 3 },
+    );
+    expect(lines.map(({ date, description, amount_halalas, reference }) => ({ date, description, amount_halalas, reference }))).toEqual([
       { date: "2026-12-02", description: "Hala settlement", amount_halalas: 2976, reference: "HALA-1" },
       { date: "2026-12-03", description: "Bank fee", amount_halalas: -115, reference: "" },
     ]);
+    expect(issues.filter((i) => i.blocking).map((i) => i.row)).toEqual([4, 4, 5]);
   });
 });
 

@@ -11,6 +11,10 @@
 | `202612200001_phase1b_financial_integrity.sql` | Phase 1B step 1: refunds, group payments, cash closing, payment methods, settlement reports, purchases, report; backfills new columns only | Not applied. Works with the Phase 1A app. |
 | `202612200002_phase1b_lockdown.sql` | Phase 1B step 2: closes direct group-order status updates and purchase writes; recognises revenue for group orders completed directly in between | Not applied. Needs the Phase 1B app version live first. |
 | `202612210001_phase2_central_administration.sql` | Phase 2: legal entities, businesses, branches, roles, permissions, memberships, business/branch columns with backfill, composite FKs, membership-based policies, admin and finance functions | Not applied. Works with the Phase 1B app (proved). Needs 1A and 1B applied first. |
+| `202612220001_phase3a_permission_hardening.sql` | Phase 3A: granular permissions, protected roles, environment marker | Not applied. Works with the Phase 2 app. |
+| `202612280001..0003_phase3b_*.sql` | Phase 3B: ledger, posting rules, reports and controls | Not applied. Works with the 3A app. Ledger off. |
+| `202612290001_phase3c_security.sql` | Phase 3C: hash-chained audit log, branch-level scope, MFA readiness | Not applied. Works with the 3B app. |
+| `202612290002_phase3c_accounting.sql` | Phase 3C: activation gate, period locks, legacy expenses, credit notes, drawer purchases, owner transactions, reconciliation items, opening balances | Not applied. Works with the 3B app; ledger stays off. |
 
 Rules: never edit an applied migration; add a new one. Additive changes only unless the owner
 approves. Every migration is tested with `npm run test:migration -- <file>` (row hashes of all
@@ -225,7 +229,7 @@ Files, in order: `202612280001_phase3b_ledger_core.sql`, `202612280002_phase3b_p
 | `payments` | `kind` may also be `security_deposit` | unchanged |
 | `group_orders` | new `security_deposit_held_halalas` (default 0) | unchanged values |
 | `cash_movements` | new `transfer_account` (default `safe`) | unchanged values |
-| `expenses` | new `approval_status`, `vat_halalas`, `tax_invoice_ref`, `supplier_name`, evidence columns | existing rows marked `legacy` (never re-approved or posted) |
+| `expenses` | new `approval_status`, `vat_halalas`, `tax_invoice_ref`, `supplier_name`, evidence columns | existing rows marked `legacy` (values unchanged). Phase 3C: legacy expenses dated inside the migration window are posted at activation; earlier ones are covered by opening balances |
 | `legal_entities` | new `vat_status` (`unknown`), `vat_return_period`, `ledger_start_date` (empty) | ledger stays off |
 | storage | new private bucket `finance-evidence` | — |
 | new tables | chart, accounts, mappings, journal, queue, drafts, periods, reconciliation, investors, settings | empty except the chart template |
@@ -254,8 +258,22 @@ schema. The ledger tables can stay (empty while inactive). Do not drop columns o
 restore an older, weaker policy. If a migration fails mid-way it rolls back as one transaction. A full
 restore from the backup is the last resort ([EMERGENCY_RECOVERY.md](EMERGENCY_RECOVERY.md)).
 
-## Phase 3C and later
+## Phase 3C production proposal (requires the owner's explicit approval)
 
-To be written per phase. The ledger is added beside the operational tables; the historical
-migration strategy (cutoff, opening balances, dry runs, reconciliation reports, owner and accountant
-approval before any production backfill) is in `ACCOUNTING.md` §9.
+Files: `202612290001_phase3c_security.sql`, `202612290002_phase3c_accounting.sql`. The whole release
+order, backup/restore test, acceptance tests and rollback are in [RELEASE_PLAN.md](RELEASE_PLAN.md).
+
+| Table | Change | Existing rows |
+| --- | --- | --- |
+| `audit_logs` | new `chain_seq`, `prev_hash`, `row_hash`; older rows sealed by one anchor hash | unchanged values |
+| `legal_entities` | new `ledger_active` (false), activation fields | ledger stays off |
+| `supplier_payments` | new `shift_id` (null) | unchanged |
+| `account_reconciliations` | new `explained_halalas` (0), `unexplained_halalas` (= −difference) | nothing assumed explained |
+| `account_templates` / `ledger_accounts` | new account 2630 Loans from owners per entity | added only |
+| new tables | owner transactions, supplier credit notes, opening balance items, reconciliation items, activation reviews | empty |
+
+Data preservation: `npm run test:migration` PASS for both files (28 and 29 tables, no business record
+changed). After applying: `scripts/db/verify-phase3c.sql` (every row `ok = true`).
+
+Rollback: additive; redeploy the 3B app if needed. Never remove the audit chain or branch policies to
+"fix" an error; grant the missing permission instead.

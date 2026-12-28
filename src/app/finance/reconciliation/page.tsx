@@ -26,8 +26,6 @@ import {
   listPeriods,
   listReconciliations,
   matchStatementLine,
-  parseStatement,
-  reconcileAccount,
   recordBankDeposit,
   type AccountingPeriod,
   type ClearingReport,
@@ -35,7 +33,10 @@ import {
   type LedgerAccount,
   type StatementSource,
   type StatementSuggestion,
+  type ReconciliationRow,
 } from "@/services/ledger";
+import { EMPTY_MAPPING, mapRows, parseCsv, type ColumnMapping, type DateFormat, type Issue } from "@/utils/statementImport";
+import { listUnsettledPayments, reconcileWithItems, type ReconciliationItemInput, type UnsettledPayment } from "@/services/ledgerSetup";
 import { sarToHalalas } from "@/utils/money";
 
 export default function ReconciliationPage() {
@@ -249,6 +250,8 @@ function StatementSection({ entity, accounts }: { entity: string; accounts: Ledg
   const [current, setCurrent] = useState<string | null>(null);
   const [lines, setLines] = useState<StatementSuggestion[]>([]);
   const [error, setError] = useState("");
+  const [pending, setPending] = useState<{ name: string; text: string; rows: string[][] } | null>(null);
+  const [mapping, setMapping] = useState<ColumnMapping>(EMPTY_MAPPING);
   const accountId = account || accounts.find((a) => a.subclass === "cash" && a.code.startsWith("115"))?.id || accounts[0]?.id || "";
   const loadImports = useCallback(() => {
     listImports(entity).then(setImports).catch((err) => setError(errorMessage(err)));
@@ -263,9 +266,25 @@ function StatementSection({ entity, accounts }: { entity: string; accounts: Ledg
     if (!file) return;
     try {
       const text = await file.text();
-      const parsed = parseStatement(text);
-      if (parsed.length === 0) throw new Error(t("led.rec.csvEmpty"));
-      const id = await importStatement(accountId, source, file.name, await sha256(text), parsed);
+      const rows = parseCsv(text);
+      if (rows.length === 0) throw new Error(t("led.rec.csvEmpty"));
+      setPending({ name: file.name, text, rows });
+      setMapping(loadMapping(source));
+      setError("");
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  };
+  const mapped = pending ? mapRows(pending.rows, mapping) : null;
+  const blocking = mapped?.issues.some((i) => i.blocking) ?? true;
+  const confirmImport = async () => {
+    if (!pending || !mapped) return;
+    try {
+      if (mapped.lines.length === 0) throw new Error(t("led.rec.csvEmpty"));
+      const lines = mapped.lines.map((l) => ({ date: l.date, description: l.description, amount_halalas: l.amount_halalas, reference: l.reference }));
+      const id = await importStatement(accountId, source, pending.name, await sha256(pending.text), lines);
+      saveMapping(source, mapping);
+      setPending(null);
       setCurrent(id);
       loadImports();
       setError("");
@@ -311,6 +330,7 @@ function StatementSection({ entity, accounts }: { entity: string; accounts: Ledg
           <input id="stm-file" type="file" accept=".csv,text/csv" onChange={(e) => onFile(e.target.files?.[0])} />
         </div>
       </div>
+      {pending ? <MappingPanel pending={pending} mapping={mapping} onChange={setMapping} issues={mapped?.issues ?? []} lineCount={mapped?.lines.length ?? 0} blocking={blocking} onImport={confirmImport} onCancel={() => setPending(null)} /> : null}
       <ErrorText error={error} />
       {imports.length > 0 ? (
         <ul className="mt-3 flex flex-wrap gap-2 text-sm">
@@ -363,7 +383,9 @@ function AccountReconciliationSection({ entity, accounts }: { entity: string; ac
   const [account, setAccount] = useState("");
   const [balance, setBalance] = useState("");
   const [explanation, setExplanation] = useState("");
-  const [done, setDone] = useState<Array<{ account_id: string; ledger_balance_halalas: number; statement_balance_halalas: number; difference_halalas: number; explanation: string | null }>>([]);
+  const [done, setDone] = useState<ReconciliationRow[]>([]);
+  const [unsettled, setUnsettled] = useState<UnsettledPayment[] | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
   const [error, setError] = useState("");
   useEffect(() => {
     listPeriods(entity).then(setPeriods).catch((err) => setError(errorMessage(err)));
@@ -374,9 +396,27 @@ function AccountReconciliationSection({ entity, accounts }: { entity: string; ac
   }, [periodId]);
   useEffect(load, [load]);
   const byId = new Map(accounts.map((a) => [a.id, a]));
+  const accountId = account || accounts[0]?.id || "";
+  const loadUnsettled = async () => {
+    try {
+      const rows = await listUnsettledPayments(periodId, accountId);
+      setUnsettled(rows);
+      setPicked(new Set(rows.map((r) => r.payment_id)));
+      setError("");
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  };
+  const pickedTotal = (unsettled ?? []).filter((p) => picked.has(p.payment_id)).reduce((n, p) => n + p.amount, 0);
   const save = async () => {
     try {
-      await reconcileAccount(periodId, account || accounts[0]?.id, sarToHalalas(Number(balance)), explanation);
+      const chosen = (unsettled ?? []).filter((p) => picked.has(p.payment_id));
+      const items: ReconciliationItemInput[] = chosen.length
+        ? [{ kind: "outstanding_settlement", amount_halalas: chosen.reduce((n, p) => n + p.amount, 0), payment_ids: chosen.map((p) => p.payment_id) }]
+        : [];
+      await reconcileWithItems(periodId, accountId, sarToHalalas(Number(balance)), items, explanation);
+      setUnsettled(null);
+      setPicked(new Set());
       setBalance("");
       setExplanation("");
       setError("");
@@ -402,7 +442,7 @@ function AccountReconciliationSection({ entity, accounts }: { entity: string; ac
         </div>
         <div>
           <label htmlFor="rc-account">{t("led.col.account")}</label>
-          <select id="rc-account" value={account || accounts[0]?.id || ""} onChange={(e) => setAccount(e.target.value)}>
+          <select id="rc-account" value={accountId} onChange={(e) => setAccount(e.target.value)}>
             {accounts.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.code} {accountName(a, locale)}
@@ -419,11 +459,47 @@ function AccountReconciliationSection({ entity, accounts }: { entity: string; ac
           <input id="rc-explain" value={explanation} onChange={(e) => setExplanation(e.target.value)} />
         </div>
       </div>
+      <div className="no-print mt-3">
+        <Button variant="ghost" disabled={!periodId || !accountId} onClick={loadUnsettled}>
+          {t("rel.rec.loadUnsettled")}
+        </Button>
+        <p className="mt-1 text-xs text-[var(--muted)]">{t("rel.rec.unsettledHint")}</p>
+        {unsettled ? (
+          unsettled.length === 0 ? (
+            <p className="mt-2 text-sm">{t("rel.rec.noUnsettled")}</p>
+          ) : (
+            <div className="mt-2" data-testid="unsettled-payments">
+              {unsettled.map((p) => (
+                <label key={p.payment_id} className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    className="w-auto"
+                    checked={picked.has(p.payment_id)}
+                    onChange={(e) => {
+                      const next = new Set(picked);
+                      if (e.target.checked) next.add(p.payment_id);
+                      else next.delete(p.payment_id);
+                      setPicked(next);
+                    }}
+                  />
+                  <span>
+                    {p.business_date} · {p.method} · {p.reference ?? ""}
+                  </span>
+                  <Amount value={p.amount} />
+                </label>
+              ))}
+              <p className="mt-1 text-sm font-semibold">
+                {t("rel.rec.explainedBy")}: <Amount value={pickedTotal} />
+              </p>
+            </div>
+          )
+        ) : null}
+      </div>
       <Button className="mt-3" variant="ghost" disabled={!periodId || balance.trim() === ""} onClick={save}>
         {t("led.rec.saveReconciliation")}
       </Button>
       <ErrorText error={error} />
-      <DataTable head={[{ label: t("led.col.account") }, { label: t("led.rec.ledgerBalance"), end: true }, { label: t("led.rec.statementBalance"), end: true }, { label: t("led.rec.difference"), end: true }, { label: t("led.rec.explanation") }]}>
+      <DataTable head={[{ label: t("led.col.account") }, { label: t("led.rec.ledgerBalance"), end: true }, { label: t("led.rec.statementBalance"), end: true }, { label: t("led.rec.difference"), end: true }, { label: t("rel.rec.explained"), end: true }, { label: t("rel.rec.unexplained"), end: true }, { label: t("led.rec.explanation") }]}>
         {done.map((r) => {
           const a = byId.get(r.account_id);
           return (
@@ -432,11 +508,115 @@ function AccountReconciliationSection({ entity, accounts }: { entity: string; ac
               <td className="py-2 pe-3 text-end"><Amount value={r.ledger_balance_halalas} /></td>
               <td className="py-2 pe-3 text-end"><Amount value={r.statement_balance_halalas} /></td>
               <td className="py-2 pe-3 text-end"><Amount value={r.difference_halalas} /></td>
+              <td className="py-2 pe-3 text-end"><Amount value={r.explained_halalas} /></td>
+              <td className={`py-2 pe-3 text-end ${(r.unexplained_halalas ?? -r.difference_halalas) !== 0 ? "font-semibold text-amber-800" : ""}`} data-testid="unexplained">
+                <Amount value={r.unexplained_halalas ?? -r.difference_halalas} />
+              </td>
               <td className="py-2 pe-3">{r.explanation ?? ""}</td>
             </tr>
           );
         })}
       </DataTable>
     </Card>
+  );
+}
+
+const MAPPING_FIELDS = ["date", "description", "reference", "amount", "moneyIn", "moneyOut", "gross", "fee", "transactionDate"] as const;
+
+function loadMapping(source: string): ColumnMapping {
+  try {
+    const saved = localStorage.getItem(`kakyah-statement-mapping-${source}`);
+    return saved ? { ...EMPTY_MAPPING, ...(JSON.parse(saved) as Partial<ColumnMapping>) } : EMPTY_MAPPING;
+  } catch {
+    return EMPTY_MAPPING;
+  }
+}
+
+function saveMapping(source: string, mapping: ColumnMapping): void {
+  localStorage.setItem(`kakyah-statement-mapping-${source}`, JSON.stringify(mapping));
+}
+
+/** The person maps the columns of the real file (no provider format is assumed), checks the findings, then imports. */
+function MappingPanel({
+  pending,
+  mapping,
+  onChange,
+  issues,
+  lineCount,
+  blocking,
+  onImport,
+  onCancel,
+}: {
+  pending: { name: string; rows: string[][] };
+  mapping: ColumnMapping;
+  onChange: (m: ColumnMapping) => void;
+  issues: Issue[];
+  lineCount: number;
+  blocking: boolean;
+  onImport: () => void;
+  onCancel: () => void;
+}) {
+  const { t } = useI18n();
+  const width = Math.max(...pending.rows.slice(0, 20).map((r) => r.length));
+  const header = mapping.hasHeader ? pending.rows[0] : undefined;
+  const columnLabel = (i: number) => `${i + 1}${header?.[i] ? ` · ${header[i]}` : ""}`;
+  return (
+    <div className="mt-3 rounded-xl p-3 ring-1 ring-[var(--line)]" data-testid="statement-mapping">
+      <p className="font-semibold">{pending.name}</p>
+      <p className="text-xs text-[var(--muted)]">{t("rel.imp.hint")}</p>
+      <div className="mt-2 grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
+        {MAPPING_FIELDS.map((field) => (
+          <div key={field}>
+            <label htmlFor={`map-${field}`}>{t(`rel.imp.fields.${field}`)}</label>
+            <select
+              id={`map-${field}`}
+              value={mapping[field] === null ? "" : String(mapping[field])}
+              onChange={(e) => onChange({ ...mapping, [field]: e.target.value === "" ? (field === "date" ? 0 : null) : Number(e.target.value) })}
+            >
+              {field !== "date" ? <option value="">{t("rel.imp.none")}</option> : null}
+              {Array.from({ length: width }, (_, i) => (
+                <option key={i} value={i}>
+                  {columnLabel(i)}
+                </option>
+              ))}
+            </select>
+          </div>
+        ))}
+        <div>
+          <label htmlFor="map-date-format">{t("rel.imp.dateFormat")}</label>
+          <select id="map-date-format" value={mapping.dateFormat} onChange={(e) => onChange({ ...mapping, dateFormat: e.target.value as DateFormat })}>
+            {(["YYYY-MM-DD", "DD/MM/YYYY", "MM/DD/YYYY"] as DateFormat[]).map((f) => (
+              <option key={f} value={f}>
+                {f}
+              </option>
+            ))}
+          </select>
+        </div>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" className="w-auto" checked={mapping.hasHeader} onChange={(e) => onChange({ ...mapping, hasHeader: e.target.checked })} />
+          {t("rel.imp.hasHeader")}
+        </label>
+      </div>
+      <p className="mt-2 text-sm" data-testid="mapping-summary" data-lines={lineCount} data-issues={issues.length}>
+        {t("rel.imp.summary", { lines: lineCount, issues: issues.length })}
+      </p>
+      {issues.length > 0 ? (
+        <ul className="mt-1 max-h-48 overflow-auto text-sm">
+          {issues.map((i, n) => (
+            <li key={n} className={i.blocking ? "font-semibold text-amber-900" : ""}>
+              {t("rel.imp.row", { row: i.row })}: {t(`rel.imp.issues.${i.kind}`)}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <div className="mt-2 flex gap-2">
+        <Button variant="secondary" disabled={blocking || lineCount === 0} onClick={onImport}>
+          {t("rel.imp.import")}
+        </Button>
+        <Button variant="ghost" onClick={onCancel}>
+          {t("rel.imp.cancel")}
+        </Button>
+      </div>
+    </div>
   );
 }

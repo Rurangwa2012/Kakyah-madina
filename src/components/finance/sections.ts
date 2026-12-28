@@ -8,6 +8,9 @@ export const FINANCE_SECTIONS: Array<{ href: string; key: string; need: string[]
   { href: "/finance/expenses", key: "led.nav.expenses", need: ["finance.expense.approve"] },
   { href: "/finance/periods", key: "led.nav.periods", need: ["finance.period.close", "finance.journal.post"] },
   { href: "/finance/investors", key: "led.nav.investors", need: ["finance.investor.manage", "finance.distribution.approve"] },
+  { href: "/finance/owners", key: "rel.nav.owners", need: ["finance.journal.post", "finance.adjustment.approve"] },
+  { href: "/finance/opening", key: "rel.nav.opening", need: ["finance.journal.post"] },
+  { href: "/finance/setup", key: "rel.nav.setup", need: ["finance.adjustment.approve", "finance.period.close", "finance.journal.post"] },
   { href: "/finance/settings", key: "led.nav.settings", need: ["finance.period.close", "finance.adjustment.approve", "business.settings"] },
 ];
 

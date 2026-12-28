@@ -1,7 +1,8 @@
 import type { OrderLine, StudentOrder, RestaurantSettings } from "@/types";
 import { formatSar } from "@/utils/money";
 import { formatDate, formatTime } from "@/utils/date";
-import { invoiceQrPayload } from "@/lib/invoiceQr";
+import { invoiceQrPayload, qrTimestamp } from "@/lib/invoiceQr";
+import { qrSvg } from "@/lib/qrSvg";
 import { escapeHtml as e } from "@/utils/receiptGuard";
 
 export interface PrinterAdapter {
@@ -66,11 +67,10 @@ export function studentReceiptHtml(
   const sellerEn = settings.seller_legal_name_en || settings.restaurant_name;
   const sellerAr = settings.seller_legal_name_ar || settings.restaurant_name;
   const vatNo = settings.vat_registration_number || "";
-  const issued = new Date(order.created_at).toISOString();
   const qr = invoiceQrPayload({
-    sellerName: sellerEn,
+    sellerName: settings.seller_legal_name_ar || sellerEn,
     vatNumber: vatNo,
-    timestampIso: issued,
+    timestampIso: qrTimestamp(order.created_at),
     totalIncVat: (total / 100).toFixed(2),
     vatAmount: (vat / 100).toFixed(2),
   });
@@ -117,7 +117,7 @@ export function studentReceiptHtml(
   <p>Payment: ${e(order.payment_method)}</p>
   <p>Cashier: ${e(order.cashier_name)}</p>
   <p>Date: ${formatDate(order.created_at)} ${formatTime(order.created_at)}</p>
-  ${qr ? `<p class="small">Tax QR payload (not Fatoora-certified yet)</p><p class="small">${e(qr)}</p>` : ""}
+  ${qr ? `<div style="text-align:center;margin-top:6px">${qrSvg(qr, 120)}</div><p class="small">Phase 1 QR (TLV). Not yet validated with ZATCA</p>` : ""}
   <div class="line"></div>
   <p>شكراً لكم</p>
   <p>${e(settings.receipt_footer || "Thank You")}</p>

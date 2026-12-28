@@ -69,6 +69,9 @@ const { data: ent } = await admin.from("legal_entities").select("ledger_start_da
 if (!ent.ledger_start_date) {
   await call(controller, "ledger_save_entity_settings", { p_entity: entity, p_vat_status: "registered", p_vat_return_period: "monthly", p_ledger_start_date: monthStart });
 }
+// Phase 3C: live posting also needs activation (accountant verification + owner, tested in pgTAP 007 and
+// setup-smoke). The synthetic test database switches it on directly with the service role.
+await admin.from("legal_entities").update({ ledger_active: true }).eq("id", entity);
 const dish = `E2E Ledger Plate ${run}`;
 const tray = `E2E Group Tray ${run}`;
 const { data: menu } = await admin.from("menu").insert([

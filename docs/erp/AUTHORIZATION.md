@@ -139,6 +139,23 @@ Nobody can change their own access (Phase 2 rule), so an accountant cannot widen
 (integration "self-escalation denied"). Sensitive finance permissions need MFA when the owner requires it
 (`admin_mfa_ok`, unchanged).
 
+## Phase 3C additions (no new permission codes)
+
+| Action | Permission | Separation of duties |
+| --- | --- | --- |
+| Enter or remove opening balance items, prepare the opening journal | `finance.journal.post` | Approved by someone else with `finance.adjustment.approve` |
+| Record an owner transaction | `finance.journal.post` | Approved or rejected by a different person with `finance.adjustment.approve` |
+| Verify the ledger setup | `finance.adjustment.approve`, entity-wide | — |
+| Activate live posting | `group.businesses` + authenticator (aal2) | Never the person who made the latest verification |
+| Cutoff report | `finance.reports` | — |
+| Reconcile with evidence items | `finance.payment.reconcile`, entity-wide | — |
+| Supplier credit note | `finance.expense.record` or `restaurant.inventory.manage` | — |
+| Pay a supplier from the drawer | `restaurant.inventory.manage` (or restaurant admin) + own open shift | Drawer limit applies |
+
+Branch scope: a membership may name a branch; operational and journal rows of other branches are then
+invisible and cannot be inserted. Finance (`finance.*`), group and business administration roles cannot be
+branch-limited (`guard_branch_membership`, `guard_branch_role_permission`).
+
 ## Where isolation is enforced
 
 | Layer | How |

@@ -230,3 +230,26 @@ Examples from the database tests (`005_phase3b_ledger.test.sql`, synthetic):
 advance 50,000 → `1110 D 50000 · 2410 C 43478 · 2310 C 6522`; completion of the 120,000 order →
 `1230 D 50000 · 2410 D 60869 · 4120 C 104348 · 2310 C 6521`; settlement 3,000 with 24 fee →
 `1150 D 2976 · 6410 D 24 · 1210 C 3000`.
+
+## Phase 3C rules
+
+| Event | Source / event | Lines |
+| --- | --- | --- |
+| Legacy expense inside the migration window | `expense:<id>:legacy` | Dr `expense.<category>` (net) · Dr `vat.input` (only with a tax invoice) · Cr bank/safe by payment method |
+| Supplier credit note | `supplier_credit:<id>:recorded` | Dr `ap.suppliers` (gross) · Cr `inventory.food` (net) · Cr `vat.input` (VAT, base negative) |
+| Supplier paid from a drawer | `supplier_payment:<id>:paid` with `shift_id` | Dr `ap.suppliers` · Cr `cash.drawer` (shift subledger); the shift's expected cash falls by the amount |
+| Owner capital paid in | `owner_transaction:<id>:approved` | Dr bank/safe · Cr `equity.capital` |
+| Owner drawing | same | Dr `equity.drawings` · Cr bank/safe |
+| Loan from an owner | same | Dr bank/safe · Cr `financing.owner_loans` (2630) |
+| Loan repaid to an owner | same | Dr `financing.owner_loans` · Cr bank/safe (never more than the loan in the ledger) |
+| Owner reimbursed for a business expense | same | Dr `expense.<category>` (net) · Dr `vat.input` (tax invoice only) · Cr bank/safe |
+| Other payment to an owner | same | Dr the chosen expense/equity/liability account · Cr bank/safe |
+| Opening balances | manual `opening` journal from the workbook | per item; customer advances Cr 2410 (net) + Cr 2310 (VAT already declared, tax code `advance`, order subledger); VAT payable line = total payable − advance VAT; difference to 3900 |
+
+Owner money never moves through a cash drawer (`record_cash_transfer` refuses `owner_capital` /
+`owner_drawings` since 3C). Every owner transaction is recorded by one person and approved by another.
+
+Synthetic results (`007_phase3c_accounting.test.sql`): credit note 2,300 incl. 300 VAT →
+`1310 C 2000 · 1410 C 300 · 2110 D 2300`; drawer purchase payment 2,000 → `1110 C 2000 · 2110 D 2000`;
+advances 50,000 last month and 20,000 this month on a 120,000 order → VAT 6,522 (last month) + 2,609 +
+6,521 at completion = 15,652; three partial refunds 700 + 800 + 800 of a 2,300 sale reverse exactly 300 VAT.

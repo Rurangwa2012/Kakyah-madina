@@ -32,8 +32,9 @@ Never rebuild from scratch; extend what exists.
 integrity (done, provisionally approved) · 2 Central administration: businesses, memberships,
 workspaces (done, provisionally approved) · 3A Pre-finance hardening and accounting design (done,
 design conditionally approved 2026-12-28) · 3B Ledger, posting, reports, reconciliation, periods,
-investors (done on branch `erp/phase-3-central-finance`, **awaiting approval**) · 3C Historical dry
-runs and accountant review · 4 Restaurant operations and kitchen production · 5 Catering · 6 Laundry ·
+investors (done on branch `erp/phase-3-central-finance`, conditionally approved as a development
+milestone 2026-12-28) · 3C Security, accounting validation, release readiness (done on branch
+`erp/phase-3c-release-readiness`, **awaiting approval**; no production deploy or Phase 4 until approved) · 4 Restaurant operations and kitchen production · 5 Catering · 6 Laundry ·
 7 Integration and staging review · 8 Production release. Do not start a phase without the owner's
 explicit approval.
 
@@ -103,8 +104,19 @@ explicit approval.
   and a `when '<source_type>'` branch in `ledger_build_event`; never call `ledger_post` from the UI.
   Manual entries only through `ledger_prepare_journal` / `ledger_prepare_reversal` +
   `ledger_approve_journal` by another person. Journal tables are immutable; never add an update path.
-- The ledger is OFF until a business has `legal_entity_id` and its entity has `ledger_start_date`.
-  Never set either in production without the owner's explicit approval and verified details.
+- The ledger is OFF until a business has `legal_entity_id`, its entity has `ledger_start_date` **and**
+  `ledger_active` (Phase 3C). `ledger_active` changes only through `ledger_activate_entity` (complete
+  checklist, accountant verification by another person, owner with MFA). Never set any of these in
+  production without the owner's explicit approval and verified details. While off, events wait as
+  `blocked` and are posted after activation; never delete or skip them.
+- Phase 3C: owner money only through `owner_transactions` (maker–checker, safe or bank, never a drawer);
+  opening balances only through the evidenced workbook (`ledger_opening_*`); reconciliation differences
+  are explained only by evidence items (`ledger_reconcile_account_items`), never by invented entries; a
+  written explanation does not clear the `no_unexplained_differences` check. New audit rows are
+  hash-chained; never update audit rows or disable the chain trigger. Branch-limited memberships cannot
+  hold finance or administration powers.
+- New Phase 3C strings go in `src/i18n/release.ts` (`rel.*`, en, ar, ms). Statement imports use the
+  column mapper in `src/utils/statementImport.ts`; never hard-code a Hala or bank layout.
 - VAT on customer advances is posted at receipt (Saudi tax point); completion posts only the remaining
   VAT. Security deposits (2440) are never advances (2410) or revenue. Settlements and cash transfers
   are never revenue or expense. COGS = periodic weighted average via `ledger_propose_cogs`.
@@ -115,7 +127,9 @@ explicit approval.
   (`src/components/finance/ledgerUi.tsx`); strings in `src/i18n/ledger.ts` (en, ar, ms).
 - Preview builds: `scripts/check-deploy-env.mjs` runs as `prebuild`; see `docs/erp/STAGING.md`.
   Emergencies: `docs/erp/EMERGENCY_RECOVERY.md` (never bypass the audit controls).
-- ZATCA: gap analysis and proposal only (`docs/erp/ZATCA_*.md`); no live connection without approval.
+- ZATCA: plan in `docs/erp/ZATCA_PLAN.md`; Phase 1 TLV QR in `src/lib/invoiceQr.ts` (only with a valid
+  VAT number). No compliance claim and no Fatoora connection (sandbox or production) without approval.
+- Release: `docs/erp/RELEASE_PLAN.md`; post-migration checks up to `scripts/db/verify-phase3c.sql`.
 
 ## Financial rules (Phase 1B)
 
@@ -141,7 +155,8 @@ npm run test:db             # pgTAP security + regression (local Supabase)
 npm run test:integration    # through real Supabase APIs + /api/receipts (local only)
 npm run test:e2e            # browser smoke test (local only)
 npm run test:migration -- supabase/migrations/<new>.sql
-psql … -f scripts/db/verify-phase3b.sql   # read-only post-migration checks
+npm run test:concurrency    # two-session period lock test (local only)
+psql … -f scripts/db/verify-phase3c.sql   # read-only post-migration checks
 ```
 
 Never report a test as passing unless it was executed. Record failures in `docs/erp/PROGRESS.md`.

@@ -32,6 +32,7 @@ export interface LedgerEntity {
   vat_status: string;
   vat_return_period: string;
   ledger_start_date: string | null;
+  ledger_active?: boolean;
   can: string[];
   businesses: LedgerBusiness[];
 }
@@ -487,18 +488,23 @@ export const listProblemEvents = () =>
       .limit(200),
   );
 export const retryEvents = (business?: string | null) => rpc<Record<string, number>>("ledger_retry_events", { p_business: business || null });
-export const reconcileAccount = (period: string, account: string, statementBalance: number, explanation: string) =>
-  rpc<unknown>("ledger_reconcile_account", {
-    p_period: period,
-    p_account: account,
-    p_statement_balance: statementBalance,
-    p_explanation: explanation || null,
-  });
 export const listReconciliations = (period: string) =>
-  select<{ account_id: string; ledger_balance_halalas: number; statement_balance_halalas: number; difference_halalas: number; explanation: string | null }>(
+  select<ReconciliationRow>(
     "account_reconciliations",
-    (q) => q.select("account_id, ledger_balance_halalas, statement_balance_halalas, difference_halalas, explanation").eq("period_id", period),
+    (q) =>
+      q
+        .select("account_id, ledger_balance_halalas, statement_balance_halalas, difference_halalas, explanation, explained_halalas, unexplained_halalas")
+        .eq("period_id", period),
   );
+export interface ReconciliationRow {
+  account_id: string;
+  ledger_balance_halalas: number;
+  statement_balance_halalas: number;
+  difference_halalas: number;
+  explanation: string | null;
+  explained_halalas: number;
+  unexplained_halalas: number | null;
+}
 
 // ------------------------------------------------------------------ bank statements
 export interface StatementLineInput {
@@ -506,21 +512,6 @@ export interface StatementLineInput {
   description: string;
   amount_halalas: number;
   reference: string;
-}
-/** Small CSV reader for bank statements: date (YYYY-MM-DD), description, amount in SAR (negative = out), reference. */
-export function parseStatement(text: string): StatementLineInput[] {
-  return text
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => line.split(",").map((c) => c.trim().replace(/^"|"$/g, "")))
-    .filter((cols) => /^\d{4}-\d{2}-\d{2}$/.test(cols[0] ?? "") && Number.isFinite(Number(cols[2])))
-    .map((cols) => ({
-      date: cols[0],
-      description: cols[1] ?? "",
-      amount_halalas: Math.round(Number(cols[2] ?? "0") * 100),
-      reference: cols[3] ?? "",
-    }));
 }
 export type StatementSource = "bank" | "hala" | "mada" | "visa" | "other";
 export const importStatement = (account: string, source: StatementSource, fileName: string, sha256: string, lines: StatementLineInput[]) =>

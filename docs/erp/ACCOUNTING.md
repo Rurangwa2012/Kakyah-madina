@@ -313,6 +313,15 @@ Nothing posts until **both** `businesses.legal_entity_id` is set and the entity 
 mapping or entity are `blocked` and listed for retry. Activating in production is an owner decision
 with verified entity details; it is **not** part of Phase 3B.
 
+**Phase 3C:** a third condition, `legal_entities.ledger_active`, must also be true. While it is false,
+automatic events wait as `blocked` ("Live posting is not activated") and are posted when the ledger is
+switched on; nothing is lost. Switching on (`/finance/setup`): the checklist (legal names, CR, VAT status
+and number, return period, linked businesses, cutoff, opening balances posted for every business, cash
+limits, an accountant other than the group owner, MFA required) must be complete; an accountant with
+`finance.adjustment.approve` verifies; a **different** person with `group.businesses` and an authenticator
+activates. Activation queues every record since the cutoff (`ledger_enqueue_history`) and retries waiting
+events.
+
 ### 13.3 VAT at the tax point (decision 4)
 
 Each advance on a group/catering order posts its VAT when received:
@@ -331,3 +340,20 @@ purchases − closing. The draft is approved by a second person. Recipe costing 
 
 The combined view across entities is labelled "Combined management view — not consolidated
 financial statements". No eliminations are made.
+
+## 14. Phase 3C additions (local, synthetic data only)
+
+| Area | What | Function / table |
+| --- | --- | --- |
+| Close vs posting race | Posting holds the period row `FOR SHARE`; closing takes `FOR UPDATE`; a late posting after a close goes to the open month with its original date | `ledger_period_for`; `npm run test:concurrency` |
+| Migration window | Every expense of the window is posted (drawer → `recorded`, approved → `approved`, pre-workflow → `legacy`); the cutoff report lists anything not queued and the period checklist has `history_complete` | `ledger_enqueue_history`, `ledger_cutoff_report` |
+| Opening balances | Workbook of evidenced items (cash, bank, unsettled card sales, customer advances with VAT already declared, customer debts, supplier balances, stock, equipment, VAT, owner capital, owner loans); the difference goes to 3900 for the accountant to review; one opening journal, approved by a second person | `opening_balance_items`, `ledger_opening_*` |
+| Owner transactions | Capital, drawings, reimbursements, loans from / repayments to owners and other payments, from the safe or bank only, recorded by one person and approved by another; drawer cash can no longer go to owners | `owner_transactions`, `record_owner_transaction`, `decide_owner_transaction` |
+| Supplier credit notes | Reduce payables, stock and input VAT; never more than the purchase or its VAT | `supplier_credit_notes` |
+| Drawer purchases | Paying a supplier from the open shift credits the drawer and lowers the shift's expected cash; drawer limit applies | `pay_supplier_from_drawer` |
+| Explained differences | Reconciliation items with system evidence only (unsettled card payments, unmatched ledger lines, a submitted correcting journal); what remains is unexplained and blocks the close | `ledger_reconcile_account_items`, `reconciliation_items` |
+| Zero-cost stock | Listed as `zero_cost` for review (like `no_cost_basis`) instead of silently valued at 0 | `ledger_inventory_valuation` |
+
+Never: clearing accounts forced to zero by invented entries, opening balances without evidence, or an
+explanation accepted as a substitute for evidence (a written explanation is kept, but the difference
+still counts as unexplained).

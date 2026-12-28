@@ -38,7 +38,7 @@ export function MfaReadinessCard() {
                   <td className="py-1.5">{person.name}</td>
                   <td className="py-1.5">{person.group_wide ? t("rel.mfa.groupWide") : t("rel.mfa.business")}</td>
                   <td className="py-1.5 text-end">{person.sensitive_permissions}</td>
-                  <td className={`py-1.5 text-end font-semibold ${person.verified_factors > 0 ? "text-emerald-700" : "text-red-700"}`}>
+                  <td className={`py-1.5 text-end font-semibold ${person.verified_factors > 0 ? "text-emerald-700" : "text-amber-800"}`}>
                     {person.verified_factors > 0 ? `${t("rel.mfa.ready")} (${person.verified_factors})` : t("rel.mfa.missing")}
                   </td>
                 </tr>
@@ -80,7 +80,7 @@ export function AuditIntegrityCard() {
       <FormError message={error} />
       {result ? (
         <p data-testid="audit-result" data-ok={String(result.ok)}
-          className={`mt-3 text-sm font-semibold ${result.ok ? "text-emerald-700" : "text-red-700"}`}>
+          className={`mt-3 text-sm font-semibold ${result.ok ? "text-emerald-700" : "text-amber-800"}`}>
           {result.ok
             ? t("rel.audit.ok", { chained: result.chained_rows, legacy: result.legacy_rows })
             : result.first_broken_seq !== null

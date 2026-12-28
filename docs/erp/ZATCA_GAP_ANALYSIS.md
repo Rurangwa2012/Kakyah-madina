@@ -35,7 +35,7 @@ Legend: ✗ missing · ◐ partial · ✓ present (present ≠ compliant).
 | Requirement | Status | Gap |
 | --- | --- | --- |
 | Electronic generation and storage by a compliant solution | ◐ | Invoices are generated electronically; receipt HTML stored privately. No formal archive of the invoice record. |
-| QR code on simplified invoices (TLV, base64: seller name, VAT number, timestamp, total with VAT, VAT) | ✗ | `invoiceQr.ts` joins fields with `|` and prints the text; no TLV encoding and **no QR image**. |
+| QR code on simplified invoices (TLV, base64: seller name, VAT number, timestamp, total with VAT, VAT) | ◐ | Phase 3C: TLV/Base64 encoder (`src/lib/invoiceQr.ts`) and printed QR image (`src/lib/qrSvg.ts`), only with a valid VAT number. Still to scan with ZATCA's validation app. Plan: ZATCA_PLAN.md |
 | Mandatory fields (seller name, VAT number, date/time, item, VAT, total) | ◐ | Present on the receipt when the VAT number is set; Arabic seller name depends on settings. |
 | No alteration/deletion of issued invoices; corrections by credit note | ✓ | Orders are append-only for clients; refunds produce credit notes; ledger is immutable. |
 | Credit note references the original invoice | ◐ | Printed note shows the order; no structured reference or reason code on the document itself. |

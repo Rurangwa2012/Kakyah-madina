@@ -182,7 +182,7 @@ jobs:
           sb="$GITHUB_WORKSPACE/node_modules/.bin/supabase"
           "$sb" db dump --remote="$STAGING_DB_URL" --role-only -f roles.sql
           "$sb" db dump --remote="$STAGING_DB_URL" -f schema.sql
-          "$sb" db dump --remote="$STAGING_DB_URL" --data-only --use-copy -f data.sql
+          "$sb" db dump --remote="$STAGING_DB_URL" --data-only --use-copy -s public -f data.sql
           echo "::notice title=Backup taken::roles $(wc -c < roles.sql) B, schema $(wc -c < schema.sql) B, data $(wc -c < data.sql) B (kept only on the runner)"
           mkdir -p /tmp/restore && cd /tmp/restore
           "$sb" init --force > /dev/null
@@ -192,7 +192,7 @@ jobs:
             -f /tmp/backup/roles.sql -f /tmp/backup/schema.sql \
             -c 'set session_replication_role = replica' -f /tmp/backup/data.sql > /tmp/restore/restore.log 2>&1 \
             || { echo "::error title=Restore::$(tail -3 /tmp/restore/restore.log | tr '\n' ' ')"; exit 1; }
-          q="select string_agg(format('%s=%s', t, (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %I.%I', s, t), false, true, '')))[1]::text), ',' order by s, t) from (select table_schema s, table_name t from information_schema.tables where table_schema in ('public','auth') and table_type = 'BASE TABLE') x"
+          q="select string_agg(format('%s=%s', t, (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %I.%I', s, t), false, true, '')))[1]::text), ',' order by s, t) from (select table_schema s, table_name t from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE') x"
           psql "$STAGING_DB_URL" -At -c "$q" | tr ',' '\n' > "$GITHUB_WORKSPACE/results/counts-staging.txt"
           psql "$RESTORE_URL" -At -c "$q" | tr ',' '\n' > "$GITHUB_WORKSPACE/results/counts-restored.txt"
           cd "$GITHUB_WORKSPACE"
@@ -201,7 +201,7 @@ jobs:
           if ! diff results/counts-staging.txt results/counts-restored.txt > results/counts-diff.txt; then
             echo "::error title=Restore row counts::differences: $(head -20 results/counts-diff.txt | tr '\n' ' ')"; exit 1
           fi
-          echo "::notice title=Restore row counts::$tables tables in public and auth, $rows rows: identical after restore"
+          echo "::notice title=Restore row counts::$tables tables in public, $rows rows: identical after restore (auth users: $(psql "$STAGING_DB_URL" -At -c 'select count(*) from auth.users') on staging, kept by Supabase's own backups; Storage files are not in a database dump)"
           for v in 3b 3c; do
             psql "$RESTORE_URL" -At -f scripts/db/verify-phase$v.sql > results/restored-verify-$v.txt
             fail=$(grep -c '|f$' results/restored-verify-$v.txt || true); pass=$(grep -c '|t$' results/restored-verify-$v.txt || true)

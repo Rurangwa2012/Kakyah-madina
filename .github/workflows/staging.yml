@@ -188,10 +188,14 @@ jobs:
           "$sb" init --force > /dev/null
           "$sb" start > /tmp/restore/start.log 2>&1
           RESTORE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres
+          psql "$RESTORE_URL" -f "$GITHUB_WORKSPACE/scripts/db/restore-prepare.sql" > /tmp/restore/prepare.log 2>&1 \
+            || { echo "::error title=Restore prepare::$(tail -3 /tmp/restore/prepare.log | tr '\n' ' ')"; exit 1; }
           psql "$RESTORE_URL" --single-transaction -v ON_ERROR_STOP=1 \
             -f /tmp/backup/roles.sql -f /tmp/backup/schema.sql \
             -c 'set session_replication_role = replica' -f /tmp/backup/data.sql > /tmp/restore/restore.log 2>&1 \
             || { echo "::error title=Restore::$(tail -3 /tmp/restore/restore.log | tr '\n' ' ')"; exit 1; }
+          psql "$STAGING_DB_URL" -At -c "copy (select id, name, public, file_size_limit, allowed_mime_types from storage.buckets) to stdout" \
+            | psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -c "copy storage.buckets (id, name, public, file_size_limit, allowed_mime_types) from stdin"
           q="select string_agg(format('%s=%s', t, (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %I.%I', s, t), false, true, '')))[1]::text), ',' order by s, t) from (select table_schema s, table_name t from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE') x"
           psql "$STAGING_DB_URL" -At -c "$q" | tr ',' '\n' > "$GITHUB_WORKSPACE/results/counts-staging.txt"
           psql "$RESTORE_URL" -At -c "$q" | tr ',' '\n' > "$GITHUB_WORKSPACE/results/counts-restored.txt"

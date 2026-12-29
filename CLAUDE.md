@@ -44,7 +44,9 @@ explicit approval.
 - Functions: deny by default. Every new function in `public` needs an explicit
   `grant execute ... to authenticated` only if clients must call it, and must check
   `is_staff()` / `is_owner()` (later: per-business permissions) itself.
-- Never grant anything to `anon`. Never let clients write `daily_summaries`, `counters`,
+- Every new table needs explicit `grant select ... to authenticated` (only what clients need) and
+  `grant select, insert, update, delete ... to service_role`; never rely on project default privileges
+  (newer Supabase projects, like staging, give none). Never grant anything to `anon`. Never let clients write `daily_summaries`, `counters`,
   `receipts`, `payments`, `refunds`, `orders` directly.
 - Audit identity comes from the session (trigger `stamp_audit_identity`); never trust client fields.
 - Never expose the service role key to the browser; never use `NEXT_PUBLIC_` for secrets.

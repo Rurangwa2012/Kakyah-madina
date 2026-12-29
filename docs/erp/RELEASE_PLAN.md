@@ -51,7 +51,7 @@ Each migration runs inside one transaction (all or nothing). After each, check t
 | 3 | `202612210001_phase2_central_administration` | the 1B app |
 | 4 | `202612220001_phase3a_permission_hardening` | the Phase 2 app |
 | 5 | `202612280001..0003` (Phase 3B, three files) | the 3A app |
-| 6 | `202612290001_phase3c_security`, `202612290002_phase3c_accounting` | the 3B app (ledger inactive) |
+| 6 | `202612290001_phase3c_security`, `202612290002_phase3c_accounting`, `202612290003_phase3c_explicit_privileges` | the 3B app (ledger inactive) |
 | 7 | Deploy the release app (merge to `main`, owner approval) | — |
 | 8 | `202612190002_phase1a_lockdown`, `202612200002_phase1b_lockdown` | release app only |
 | 9 | Run every `verify-phase*.sql`; compare table counts with §1.3 | — |

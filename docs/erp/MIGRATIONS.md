@@ -15,6 +15,7 @@
 | `202612280001..0003_phase3b_*.sql` | Phase 3B: ledger, posting rules, reports and controls | Not applied. Works with the 3A app. Ledger off. |
 | `202612290001_phase3c_security.sql` | Phase 3C: hash-chained audit log, branch-level scope, MFA readiness | Not applied. Works with the 3B app. |
 | `202612290002_phase3c_accounting.sql` | Phase 3C: activation gate, period locks, legacy expenses, credit notes, drawer purchases, owner transactions, reconciliation items, opening balances | Not applied. Works with the 3B app; ledger stays off. |
+| `202612290003_phase3c_explicit_privileges.sql` | Phase 3C: explicit select/insert/update/delete grants to `authenticated` and `service_role` (no longer relying on project default privileges, which newer Supabase projects such as staging do not give); removes TRUNCATE/TRIGGER/REFERENCES from clients | Applied to staging. Not applied to production. Works with the 3B app; on production it changes only the hardening. |
 
 Rules: never edit an applied migration; add a new one. Additive changes only unless the owner
 approves. Every migration is tested with `npm run test:migration -- <file>` (row hashes of all
@@ -260,7 +261,7 @@ restore from the backup is the last resort ([EMERGENCY_RECOVERY.md](EMERGENCY_RE
 
 ## Phase 3C production proposal (requires the owner's explicit approval)
 
-Files: `202612290001_phase3c_security.sql`, `202612290002_phase3c_accounting.sql`. The whole release
+Files: `202612290001_phase3c_security.sql`, `202612290002_phase3c_accounting.sql`, `202612290003_phase3c_explicit_privileges.sql` (found on staging: tables that relied on default privileges were unreadable there). The whole release
 order, backup/restore test, acceptance tests and rollback are in [RELEASE_PLAN.md](RELEASE_PLAN.md).
 
 | Table | Change | Existing rows |
